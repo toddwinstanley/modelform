@@ -5,10 +5,10 @@ import { DAILY, FILL_CASES, HABITS, WORKOUT } from './fixtures/fillCases';
 describe('fillForm', () => {
   it('describes the inputs a filler can fill, leaving out counters', () => {
     expect(fillForm(DAILY).fields).toEqual([
-      { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', min: 0 },
-      { key: 'sleep', label: 'Sleep', type: 'number', unit: 'h', min: 0, max: 24 },
-      { key: 'mood', label: 'Mood', type: 'number', min: 1, max: 5 },
-      { key: 'energy', label: 'Energy', type: 'number', min: 0, max: 10, choices: ['Drained', 'OK', 'Buzzing'] },
+      { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', min: 0, step: 0.1 },
+      { key: 'sleep', label: 'Sleep', type: 'number', unit: 'h', min: 0, max: 24, step: 0.25 },
+      { key: 'mood', label: 'Mood', type: 'number', min: 1, max: 5, step: 1 },
+      { key: 'energy', label: 'Energy', type: 'number', min: 0, max: 10, step: 1, choices: ['Drained', 'OK', 'Buzzing'] },
       { key: 'notes', label: 'Notes', type: 'text' },
     ]);
     expect(fillForm(HABITS).fields.map((f) => f.type)).toEqual(['boolean', 'boolean', 'choices', 'duration', 'text']);
@@ -26,15 +26,18 @@ describe('fillSchema and fillPrompt', () => {
     const schema = fillSchema(fillForm(WORKOUT)) as { properties: Record<string, Record<string, unknown>>; required: string[] };
     expect(schema.required).toEqual([]);
     expect(schema.properties.activity).toMatchObject({ type: 'string', enum: ['Run', 'Ride', 'Swim', 'Strength'] });
-    expect(schema.properties['workout-minutes']).toMatchObject({ type: 'number', minimum: 0, description: 'Duration: a number in min, 0 or more' });
+    // A whole-number step makes an integer.
+    expect(schema.properties['workout-minutes']).toMatchObject({ type: 'integer', minimum: 0, description: 'Duration: a whole number in min, 0 or more' });
+    expect(fillSchema(fillForm(DAILY)).properties).toMatchObject({ weight: { type: 'number' }, mood: { type: 'integer' } });
     expect(fillSchema(fillForm(HABITS)).properties).toMatchObject({ meals: { type: 'array', items: { enum: ['Breakfast', 'Lunch', 'Dinner'] } } });
   });
 
   it('lists the fields and what was said in the prompt', () => {
     const { instructions, prompt } = fillPrompt(fillForm(DAILY), 'weight "72"');
     expect(instructions).toContain('Only include fields the user gave a value for');
-    expect(prompt).toContain('- sleep: Sleep, a number in h, from 0 to 24');
-    expect(prompt).toContain('- energy: Energy, a number, from 0 to 10 (Drained … OK … Buzzing along the scale)');
+    expect(prompt).toContain('- sleep: Sleep, a number in h (to 0.25), from 0 to 24');
+    expect(prompt).toContain('- mood: Mood, a whole number, from 1 to 5');
+    expect(prompt).toContain('- energy: Energy, a whole number, from 0 to 10 (Drained … OK … Buzzing along the scale)');
     expect(prompt).toContain(`The user said: "weight '72'"`);
   });
 });

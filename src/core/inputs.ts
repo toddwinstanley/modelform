@@ -30,6 +30,11 @@ export interface InputOptions {
   unit?: string;
   min?: number;
   max?: number;
+  /**
+   * input-number and input-slider: what + and − (or a slider notch) move by, which also sets the
+   * precision. 1, the default, takes whole numbers only; a step with decimals takes decimals, e.g.
+   * 0.1 for a weight like 72.5.
+   */
   step?: number;
   placeholder?: string;
   /**
