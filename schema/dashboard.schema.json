@@ -11,6 +11,10 @@
           "$ref": "#/definitions/DocumentKind",
           "description": "Whether this document is a form (for recording entries) or a dashboard (for showing them). Without it, a document with input-* panels counts as a form. See documentKind()."
         },
+        "localOnly": {
+          "type": "boolean",
+          "description": "Forms: keep what this form records on the device where it's recorded. Apps that sync entries (to an account, other devices, a server) must leave these out. Off by default."
+        },
         "uid": {
           "type": "string"
         },
@@ -110,7 +114,7 @@
         "form",
         "dashboard"
       ],
-      "description": "The subset of the Grafana dashboard JSON model that modelform understands. Unknown keys are tolerated and ignored, so dashboards exported from Grafana load as-is. See https://grafana.com/docs/grafana/latest/dashboards/build-dashboards/view-dashboard-json-model/\n\nmodelform adds three extensions, all of which Grafana ignores:  - `kind` to say whether the document is a form or a dashboard  - `panel.mobile` to tune phone layout per panel  - `input-*` panel types for data entry forms (see inputs.ts)"
+      "description": "The subset of the Grafana dashboard JSON model that modelform understands. Unknown keys are tolerated and ignored, so dashboards exported from Grafana load as-is. See https://grafana.com/docs/grafana/latest/dashboards/build-dashboards/view-dashboard-json-model/\n\nmodelform adds four extensions, all of which Grafana ignores:  - `kind` to say whether the document is a form or a dashboard  - `localOnly` to keep a form's entries on the device that records them  - `panel.mobile` to tune phone layout per panel  - `input-*` panel types for data entry forms (see inputs.ts)"
     },
     "Panel": {
       "type": "object",

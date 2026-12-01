@@ -33,6 +33,8 @@ Forms hold input panels. Each records to a \`metric\` (lowercase words joined wi
 | input-counter | taps that add up, e.g. glasses of water | increment, unit |
 | input-duration | a length of time, recorded in seconds | placeholder |
 
+A form can set \`"localOnly": true\` (beside \`"kind"\`) to keep what it records on the device where it's recorded: it's never synced to an account, other devices or assistants. Use it only when asked, e.g. for a private journal.
+
 Any input (not counter) can also take \`required: true\`, \`default\` (a value, or \`"last"\` for the last one saved), and \`record: "always"\` to record its value on every save even when it wasn't changed.
 
 \`input-group\` repeats fields once per item, for things like the sets of a workout or the dishes of a meal. Give it \`h: 12\` and options \`{ "itemTitle": "Set", "titleFrom": "<a field's metric>", "start": 1 | "last", "min", "max", "fields": [ { "type": "input-…", "title", "span": 1–24, "options": { "metric", … } } ] }\`. Fields can be any input but input-counter.

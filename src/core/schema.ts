@@ -3,8 +3,9 @@
  * Unknown keys are tolerated and ignored, so dashboards exported from Grafana
  * load as-is. See https://grafana.com/docs/grafana/latest/dashboards/build-dashboards/view-dashboard-json-model/
  *
- * modelform adds three extensions, all of which Grafana ignores:
+ * modelform adds four extensions, all of which Grafana ignores:
  *  - `kind` to say whether the document is a form or a dashboard
+ *  - `localOnly` to keep a form's entries on the device that records them
  *  - `panel.mobile` to tune phone layout per panel
  *  - `input-*` panel types for data entry forms (see inputs.ts)
  */
@@ -17,6 +18,11 @@ export interface Dashboard {
    * Without it, a document with input-* panels counts as a form. See documentKind().
    */
   kind?: DocumentKind;
+  /**
+   * Forms: keep what this form records on the device where it's recorded. Apps that sync
+   * entries (to an account, other devices, a server) must leave these out. Off by default.
+   */
+  localOnly?: boolean;
   uid?: string;
   title: string;
   description?: string;
