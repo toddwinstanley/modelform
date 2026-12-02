@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   entriesToItems,
@@ -225,6 +225,14 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
     setBeforeFill(null);
   };
 
+  // A voice fill that failed ("Didn’t hear anything") says so in the footer until the next edit. Once the keyboard
+  // is up the person is typing instead, and the footer's first button is Done, so the message no longer applies.
+  const voiceFailure = useRef<string | null>(null);
+  const showVoiceFailure = useCallback((message: string) => {
+    voiceFailure.current = message;
+    setStatus(message);
+  }, []);
+
   const onFilled = useCallback(
     (result: FillResult, said: string) => {
       const keys = Object.keys(result.values);
@@ -232,7 +240,7 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
       const problem = result.problems[0];
       const problemText = problem ? (problem.key ? `${label(problem.key)}: ${problem.problem.charAt(0).toLowerCase()}${problem.problem.slice(1)}` : problem.problem) : '';
       if (!keys.length) {
-        setStatus(problem ? `Couldn’t fill. ${problemText}` : `Didn’t catch any fields in “${said}”`);
+        showVoiceFailure(problem ? `Couldn’t fill. ${problemText}` : `Didn’t catch any fields in “${said}”`);
         return;
       }
       setBeforeFill(edits);
@@ -241,10 +249,10 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
       const more = result.problems.length > 1 ? ` (+${result.problems.length - 1} more)` : '';
       setStatus(`Filled ${keys.length} ${keys.length === 1 ? 'field' : 'fields'}. Check, then Save${problem ? `. ${problemText}${more}` : ''}`);
     },
-    [fillable, edits],
+    [fillable, edits, showVoiceFailure],
   );
 
-  const voice = useVoiceFill({ speech, lang: speechLang, filler, form: fillable, onFilled, onError: setStatus });
+  const voice = useVoiceFill({ speech, lang: speechLang, filler, form: fillable, onFilled, onError: showVoiceFailure });
 
   const dirty = Object.keys(edits).length + groups.reduce((n, g) => n + groupChanges(base[groupKey(g)] ?? [], groupEdits[groupKey(g)]), 0);
 
@@ -287,6 +295,9 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
   }, [panels, edits, state, offsetMs, store, onSaved, header, timestamp, beforeSave, editing, recordedGroups, itemsOf]);
 
   const keyboardShown = useKeyboardShown();
+  useEffect(() => {
+    if (keyboardShown) setStatus((s) => (s !== null && s === voiceFailure.current ? null : s));
+  }, [keyboardShown]);
 
   return (
     <InputFormContext.Provider value={state}>

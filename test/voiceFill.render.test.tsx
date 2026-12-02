@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import './render/dom';
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
+import { Keyboard } from 'react-native';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InputForm, MemoryEntryStore, type Dashboard, type DictationOptions, type FormFiller, type InputPanel, type SpeechRecognizer } from '../src';
 import { render, settle } from './render/render';
 
@@ -145,6 +146,53 @@ describe('filling the whole form by voice', () => {
     expect(listening()).toBe(true);
     expect(view.el.querySelectorAll('[aria-label="Stop dictating"]')).toHaveLength(1);
     expect(button(view.el, 'Dictate Weight')).not.toBeNull();
+    await view.unmount();
+  });
+});
+
+describe('the footer while the keyboard is up', () => {
+  // react-native-web's Keyboard never fires; capture the form's listeners and fire them by hand.
+  const listeners: Record<string, () => void> = {};
+  const keyboard = async (event: 'keyboardDidShow' | 'keyboardDidHide') => {
+    await act(async () => listeners[event]?.());
+    await settle();
+  };
+  afterEach(() => vi.restoreAllMocks());
+  const spyOnKeyboard = () =>
+    vi.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, cb: () => void) => {
+      listeners[event] = cb;
+      return { remove: () => {} };
+    }) as never);
+
+  it('shows Done in place of voice fill, and drops a failed fill’s message', async () => {
+    spyOnKeyboard();
+    const { speech, hear } = fakeRecognizer();
+    const view = await render(<InputForm dashboard={form} store={new MemoryEntryStore()} speech={speech} />);
+    await tap(button(view.el, 'Fill the form by voice')!);
+    await hear('banana');
+    await tap(button(view.el, 'Stop dictating')!);
+    expect(view.el.textContent).toContain('Didn’t catch any fields');
+
+    await keyboard('keyboardDidShow');
+    expect(button(view.el, 'Done, close the keyboard')).not.toBeNull();
+    expect(button(view.el, 'Fill the form by voice')).toBeNull();
+    expect(view.el.textContent).not.toContain('Didn’t catch any fields');
+    expect(view.el.textContent).toContain('Nothing to save');
+
+    await keyboard('keyboardDidHide');
+    expect(button(view.el, 'Fill the form by voice')).not.toBeNull();
+    await view.unmount();
+  });
+
+  it('keeps a successful fill’s message, which still applies while typing', async () => {
+    spyOnKeyboard();
+    const { speech, hear } = fakeRecognizer();
+    const view = await render(<InputForm dashboard={form} store={new MemoryEntryStore()} speech={speech} />);
+    await tap(button(view.el, 'Fill the form by voice')!);
+    await hear('weight 80');
+    await tap(button(view.el, 'Stop dictating')!);
+    await keyboard('keyboardDidShow');
+    expect(view.el.textContent).toContain('Filled 1 field. Check, then Save');
     await view.unmount();
   });
 });
