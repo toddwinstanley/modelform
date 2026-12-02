@@ -2,6 +2,7 @@ import { fieldDisplayName, numberFields, toMillis, toSeries, toXYSeries, uniqueN
 import { resolveFieldConfig } from '../core/fieldconfig';
 import { formatValue, mappedResult, resolveColor, seriesColor, thresholdStep } from '../core/format';
 import { reduce } from '../core/reduce';
+import { joinFrames } from '../core/transform';
 import type { FieldConfig, MappingResult, Panel } from '../core/schema';
 
 /** Clean tick values spanning [min, max]: 0 / 250 / 500 rather than 0 / 233 / 466. */
@@ -31,11 +32,27 @@ export function linearScale(d0: number, d1: number, r0: number, r1: number) {
   return (v: number) => r0 + (v - d0) * k;
 }
 
+/** "Dec ’26": a plain 2-digit year ("Dec 26") reads as the 26th of December. */
+function monthYear(d: Date): string {
+  return `${d.toLocaleDateString(undefined, { month: 'short' })} \u2019${String(d.getFullYear()).slice(2)}`;
+}
+
 export function formatTimeTick(t: number, spanMs: number): string {
   const d = new Date(t);
   if (spanMs <= 2 * 86_400_000) return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   if (spanMs <= 180 * 86_400_000) return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  return d.toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
+  return monthYear(d);
+}
+
+/**
+ * The frames a bar chart draws. Several queries are joined on time into one frame, as Grafana does,
+ * so each query is its own bar in every group; frames grouped by a text field are left as they are.
+ */
+export function barFrames(panel: Panel, frames: DataFrame[]): DataFrame[] {
+  if (frames.length < 2) return frames;
+  const xField: string | undefined = panel.options?.xField;
+  if (!xField && frames.some((f) => f.fields.some((field) => field.type === 'string'))) return frames;
+  return joinFrames(frames, xField);
 }
 
 /** The field a bar chart groups by: `options.xField`, else the first string field, else the first time field. */
@@ -58,8 +75,9 @@ export function categoryLabels(field: Field): string[] {
     if (t == null) return '';
     const d = new Date(t);
     if (step < 86_400_000) return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-    if (step < 28 * 86_400_000) return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    return d.toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
+    // A lone bar has no spacing to go by: its date says the most.
+    if (step < 28 * 86_400_000 || step === Infinity) return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return monthYear(d);
   });
 }
 

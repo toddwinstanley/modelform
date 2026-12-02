@@ -4,7 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { formatValue } from '../../core/format';
 import { frameLength } from '../../core/frame';
 import { contrastText, cellDisplay, initialSort, nextSort, sortedRows, tableColumns, tableFooter, type TableSort } from '../table';
-import { barAxes, barCategory, barFraction, categoryLabels, reducedValues, tickDecimals, type BarAxis } from '../chart';
+import { barAxes, barCategory, barFrames, barFraction, categoryLabels, reducedValues, tickDecimals, type BarAxis } from '../chart';
 import { usePanelLinks } from '../context';
 import { useDashTheme } from '../theme';
 import { Legend, NoData, useLayout, type PanelProps } from './common';
@@ -196,8 +196,9 @@ export function TextPanel({ panel }: PanelProps) {
 export function BarChartPanel({ panel, frames, width }: PanelProps) {
   const theme = useDashTheme();
   const [plot, onPlotLayout] = useLayout();
-  const values = useMemo(() => reducedValues(panel, frames, theme.scheme), [panel, frames, theme.scheme]);
-  const frame = frames[0];
+  const data = useMemo(() => barFrames(panel, frames), [panel, frames]);
+  const values = useMemo(() => reducedValues(panel, data, theme.scheme), [panel, data, theme.scheme]);
+  const frame = data[0];
   const category = frame && barCategory(panel, frame);
   if (!frame || !values.length) return <NoData />;
   const xField: unknown = panel.options?.xField;
