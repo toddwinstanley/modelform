@@ -1,6 +1,7 @@
 import { useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -78,6 +79,8 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable }: Da
           scrollEventThrottle={100}
           contentContainerStyle={[styles.content, { paddingLeft: SIDE + insets.left, paddingRight: SIDE + insets.right }]}
           keyboardShouldPersistTaps="handled"
+          // Dragging the page closes the keyboard: on a small phone it otherwise covers the tab bar with no way out.
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           refreshControl={canRefresh ? <RefreshControl refreshing={false} onRefresh={refresh} /> : undefined}
         >
           {header}
@@ -108,7 +111,7 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable }: Da
                       {row.cells.map((cell) => {
                         const w = (contentW + GAP) * (cell.span / GRID_COLUMNS) - GAP;
                         return (
-                          <PanelCard key={cell.key} panel={cell.panel} width={w} height={Math.min(gridUnitsToPx(row.h), maxPanelH)} deferred={!seen.has(section.key)} />
+                          <PanelCard key={cell.key} panel={cell.panel} width={w} height={Math.min(gridUnitsToPx(row.h), maxPanelH)} deferred={!seen.has(section.key)} grow />
                         );
                       })}
                     </View>
@@ -201,6 +204,11 @@ interface PanelCardProps {
   width: number;
   height: number;
   deferred?: boolean;
+  /**
+   * Phone layout: an input's card takes `height` as a minimum and grows to fit, so choices that wrap onto more rows on
+   * a narrow screen aren't cut off. Grid cards sit at fixed offsets and keep their height.
+   */
+  grow?: boolean;
 }
 
 /** One panel in its card. A panel that fails to render shows why in its place; the rest of the dashboard carries on. */
@@ -231,7 +239,7 @@ function PanelError({ panel, width, height, error }: { panel: Panel; width: numb
   );
 }
 
-function PanelCardContent({ panel, width, height, deferred }: PanelCardProps) {
+function PanelCardContent({ panel, width, height, deferred, grow }: PanelCardProps) {
   const theme = useDashTheme();
   const { dashboard, variables, variableInfo } = useDashboard();
   const { resolve, openLinks } = usePanelLinks(panel);
@@ -243,8 +251,10 @@ function PanelCardContent({ panel, width, height, deferred }: PanelCardProps) {
   const filled = !group && isInputPanel(panel) && !!form?.filled?.(panel.options.metric);
   const hasTitle = !!panel.title || hasLinks || !!problem || filled;
   const title = panel.title ? interpolate(panel.title, { values: variables, info: variableInfo, scoped: panel.scopedVars, timezone: dashboard.timezone }) : '';
+  // A group scrolls its items inside its card, so only single inputs grow.
+  const size = grow && input && !group ? { minHeight: height } : { height };
   return (
-    <View style={[styles.card, { width, height, backgroundColor: theme.surface, borderColor: filled ? theme.accent : theme.border }, filled && { borderWidth: 2 }]}>
+    <View style={[styles.card, { width, ...size, backgroundColor: theme.surface, borderColor: filled ? theme.accent : theme.border }, filled && { borderWidth: 2 }]}>
       {hasTitle && (
         <View style={styles.titleRow}>
           <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>

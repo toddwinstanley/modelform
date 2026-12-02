@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   entriesToItems,
   entryToInputValue,
@@ -286,6 +286,8 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
     onSaved?.(added.length, added);
   }, [panels, edits, state, offsetMs, store, onSaved, header, timestamp, beforeSave, editing, recordedGroups, itemsOf]);
 
+  const keyboardShown = useKeyboardShown();
+
   return (
     <InputFormContext.Provider value={state}>
       <DashboardProvider dashboard={dashboard}>
@@ -293,7 +295,15 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
           header={header !== undefined ? header : <TimestampPicker offsetMs={offsetMs} onChange={setOffsetMs} />}
           footer={
             <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
-              {voice.available && <MicButton dictation={voice} label="Fill the form by voice" size={36} />}
+              {/* Number pads have no return key, and on a small phone the keyboard covers the tab bar: while it's up, the
+                  footer's first button closes it. Voice fill comes back once it's down. */}
+              {keyboardShown && !voice.listening ? (
+                <Pressable onPress={() => Keyboard.dismiss()} style={styles.secondary} accessibilityRole="button" accessibilityLabel="Done, close the keyboard" hitSlop={6}>
+                  <Text style={{ color: theme.accent, fontWeight: '600' }}>Done</Text>
+                </Pressable>
+              ) : (
+                voice.available && <MicButton dictation={voice} label="Fill the form by voice" size={36} />
+              )}
               <Text
                 style={[styles.status, { color: status?.startsWith('Can’t') || status?.startsWith('Couldn’t') ? theme.danger : theme.textSecondary }]}
                 accessibilityLiveRegion="polite"
@@ -467,3 +477,14 @@ const styles = StyleSheet.create({
   whenValue: { fontSize: 15, fontWeight: '600' },
   stepBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, borderWidth: 1 },
 });
+
+/** Whether the on-screen keyboard is up. iOS says so as it starts to move; Android only once it has. */
+function useKeyboardShown(): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const [show, hide] = Platform.OS === 'ios' ? (['keyboardWillShow', 'keyboardWillHide'] as const) : (['keyboardDidShow', 'keyboardDidHide'] as const);
+    const subs = [Keyboard.addListener(show, () => setShown(true)), Keyboard.addListener(hide, () => setShown(false))];
+    return () => subs.forEach((sub) => sub.remove());
+  }, []);
+  return shown;
+}
