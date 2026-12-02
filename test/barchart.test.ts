@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DataFrame, Panel } from '../src/core';
-import { barAxes, barCategory, barFrames, barFraction, categoryLabels, formatTimeTick } from '../src/ui/chart';
+import { axisWidth, barAxes, barCategory, barFrames, barFraction, barLabelSlots, categoryLabels, formatTimeTick } from '../src/ui/chart';
 
 const day = 86_400_000;
 const t0 = Date.UTC(2026, 9, 14);
@@ -113,5 +113,42 @@ describe('date labels never read as a day of the month', () => {
   it('marks the year on long time-series axes', () => {
     const t = new Date(2026, 5, 1).getTime();
     expect(formatTimeTick(t, 200 * day)).toBe(monthYear(t));
+  });
+});
+
+describe('bar chart axis labels fit', () => {
+  it('sizes a y axis to its longest tick, so a unit is not cut off', () => {
+    expect(axisWidth(['0 min', '100 min', '400 min'])).toBeGreaterThan(axisWidth(['0', '2', '4']));
+    expect(axisWidth(['0 min', '100 min', '400 min'])).toBeGreaterThanOrEqual(7 * 6);
+    expect(axisWidth(['0', '1'])).toBeGreaterThanOrEqual(24);
+    expect(axisWidth(['1,000,000,000 kg'])).toBeLessThanOrEqual(80);
+  });
+
+  it('gives each shown x label room for its text, not one bar width', () => {
+    // A month of days on a phone: 31 bars across 320 pt.
+    const slots = barLabelSlots(31, 320);
+    expect(slots.length).toBeGreaterThan(1);
+    expect(slots.length).toBeLessThan(31);
+    const pitch = (320 - 2 * 30) / 31 + 2;
+    for (const s of slots) {
+      expect(s.width).toBeGreaterThanOrEqual(44);
+      // Centred on its bar.
+      expect(s.left + s.width / 2).toBeCloseTo(s.index * pitch + (pitch - 2) / 2, 5);
+    }
+    // Shown labels don't overlap.
+    for (let k = 1; k < slots.length; k++) expect(slots[k].left).toBeGreaterThanOrEqual(slots[k - 1].left + slots[k - 1].width - 0.001);
+    expect(slots[0].index).toBe(0);
+  });
+
+  it('labels every bar when they are wide enough', () => {
+    const slots = barLabelSlots(3, 320);
+    expect(slots.map((s) => s.index)).toEqual([0, 1, 2]);
+    // Centred on its bar: the middle one of three sits in the middle.
+    expect(slots[1].left + slots[1].width / 2).toBeCloseTo(160, 0);
+  });
+
+  it('handles no bars and no width', () => {
+    expect(barLabelSlots(0, 320)).toEqual([]);
+    expect(barLabelSlots(5, 0)).toEqual([]);
   });
 });

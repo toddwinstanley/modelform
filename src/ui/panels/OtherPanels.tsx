@@ -4,7 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { formatValue } from '../../core/format';
 import { frameLength } from '../../core/frame';
 import { contrastText, cellDisplay, initialSort, nextSort, sortedRows, tableColumns, tableFooter, type TableSort } from '../table';
-import { barAxes, barCategory, barFrames, barFraction, categoryLabels, reducedValues, tickDecimals, type BarAxis } from '../chart';
+import { axisWidth, barAxes, barCategory, barFrames, barFraction, barLabelSlots, categoryLabels, reducedValues, tickDecimals, type BarAxis } from '../chart';
 import { usePanelLinks } from '../context';
 import { useDashTheme } from '../theme';
 import { Legend, NoData, useLayout, type PanelProps } from './common';
@@ -224,20 +224,24 @@ export function BarChartPanel({ panel, frames, width }: PanelProps) {
   const left = axes.find((a) => a.side === 'left' && a.show);
   const right = axes.find((a) => a.side === 'right' && a.show);
   const gridAxis = left ?? right;
-  // Label every nth group so labels get ~44px each; a month of days would otherwise be unreadable.
-  const plotW = width - (left ? AXIS_W : 0) - (right ? AXIS_W : 0);
-  const every = Math.max(1, Math.ceil(labels.length / Math.max(1, Math.floor(plotW / 44))));
+  const tickText = (axis: BarAxis) => axis.ticks.map((t) => formatValue(t, { ...axis.config, decimals: tickDecimals(axis.ticks) }));
+  // Each axis is as wide as its longest tick, so units fit.
+  const leftW = left ? axisWidth(tickText(left)) : 0;
+  const rightW = right ? axisWidth(tickText(right)) : 0;
+  // Label every nth group, each label with room for its text; a month of days would otherwise be unreadable.
+  const plotW = plot.width || width - leftW - rightW;
+  const labelSlots = barLabelSlots(labels.length, plotW);
 
-  const axisColumn = (axis: BarAxis) => (
-    <View style={[styles.axis, axis.side === 'left' ? styles.axisLeft : styles.axisRight]}>
+  const axisColumn = (axis: BarAxis, w: number) => (
+    <View style={[{ width: w }, axis.side === 'left' ? styles.axisLeft : styles.axisRight]}>
       {plot.height > 0 &&
-        axis.ticks.map((t) => (
+        tickText(axis).map((text, k) => (
           <Text
-            key={t}
-            style={[styles.tick, { color: theme.textMuted, top: plot.height * (1 - barFraction(axis, t)) - 7 }, axis.side === 'left' ? styles.tickLeft : styles.tickRight]}
+            key={axis.ticks[k]}
+            style={[styles.tick, { color: theme.textMuted, top: plot.height * (1 - barFraction(axis, axis.ticks[k])) - 7 }, axis.side === 'left' ? styles.tickLeft : styles.tickRight]}
             numberOfLines={1}
           >
-            {formatValue(t, { ...axis.config, decimals: tickDecimals(axis.ticks) })}
+            {text}
           </Text>
         ))}
     </View>
@@ -252,7 +256,7 @@ export function BarChartPanel({ panel, frames, width }: PanelProps) {
         </View>
       )}
       <View style={styles.barRow}>
-        {left && axisColumn(left)}
+        {left && axisColumn(left, leftW)}
         <View style={styles.fill} onLayout={onPlotLayout}>
           {gridAxis &&
             plot.height > 0 &&
@@ -283,12 +287,12 @@ export function BarChartPanel({ panel, frames, width }: PanelProps) {
             ))}
           </View>
         </View>
-        {right && axisColumn(right)}
+        {right && axisColumn(right, rightW)}
       </View>
-      <View style={[styles.barLabels, { marginLeft: left ? AXIS_W : 0, marginRight: right ? AXIS_W : 0 }]}>
-        {labels.map((label, i) => (
-          <Text key={i} style={[styles.barLabel, { color: theme.textMuted }]} numberOfLines={1}>
-            {i % every === 0 ? label : ' '}
+      <View style={[styles.barLabels, { marginLeft: leftW, marginRight: rightW }]}>
+        {labelSlots.map((slot) => (
+          <Text key={slot.index} style={[styles.barLabel, { color: theme.textMuted, left: slot.left, width: slot.width }]} numberOfLines={1}>
+            {labels[slot.index]}
           </Text>
         ))}
       </View>
@@ -297,7 +301,6 @@ export function BarChartPanel({ panel, frames, width }: PanelProps) {
   );
 }
 
-const AXIS_W = 40;
 
 function num(v: unknown): number | null {
   if (v == null) return null;
@@ -329,10 +332,9 @@ const styles = StyleSheet.create({
   barSlot: { flex: 1, maxWidth: 24, height: '100%' },
   bar: { position: 'absolute', left: 0, right: 0, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   barDown: { borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: 4, borderBottomRightRadius: 4 },
-  barLabels: { flexDirection: 'row', gap: 2 },
-  barLabel: { flex: 1, fontSize: 10, marginTop: 4, textAlign: 'center' },
+  barLabels: { height: 18 },
+  barLabel: { position: 'absolute', top: 4, fontSize: 10, lineHeight: 14, textAlign: 'center' },
   gridLine: { position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth },
-  axis: { width: AXIS_W },
   axisLeft: { paddingRight: 6 },
   axisRight: { paddingLeft: 6 },
   tick: { position: 'absolute', fontSize: 10, lineHeight: 14 },
