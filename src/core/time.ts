@@ -47,10 +47,13 @@ export function parseRange(raw: { from: string; to: string }, now = Date.now()):
   return { from: parseTime(raw.from, now), to: parseTime(raw.to, now, true), raw };
 }
 
+/** Days, weeks, months and years are calendar units (same local time, across daylight saving changes); s, m, h are fixed lengths. */
 export function addTime(d: Date, n: number, unit: TimeUnit): Date {
   const r = new Date(d);
   if (unit === 'M') r.setMonth(r.getMonth() + n);
   else if (unit === 'y') r.setFullYear(r.getFullYear() + n);
+  else if (unit === 'd') r.setDate(r.getDate() + n);
+  else if (unit === 'w') r.setDate(r.getDate() + 7 * n);
   else r.setTime(r.getTime() + n * UNIT_MS[unit]);
   return r;
 }
