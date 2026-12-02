@@ -118,7 +118,7 @@ describe('transformations', () => {
   });
 
   it('skips disabled and unsupported transformations', () => {
-    const t = [{ id: 'filterFieldsByName', disabled: true, options: { include: { names: ['Lap'] } } }, { id: 'calculateField' }];
+    const t = [{ id: 'filterFieldsByName', disabled: true, options: { include: { names: ['Lap'] } } }, { id: 'labelsToFields' }];
     expect(applyTransformations([laps], t)).toEqual([laps]);
   });
 });

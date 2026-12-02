@@ -59,7 +59,18 @@ Chart panels read the app's entries with \`"datasource": { "type": "modelform-lo
 
 Units and ranges go in \`"fieldConfig": { "defaults": { "unit": "…", "min", "max", "decimals" } }\`. Units are Grafana's, e.g. "percent", "masskg", "lengthkm", "s", or "suffix: <text>" for anything else (\`"suffix: glasses"\`). Don't use trend, xychart or geomap panels.
 
-Charts can't do arithmetic across metrics (weight × reps, a ratio of two inputs). Chart what's recorded instead, or add an input for the combined value, and say which you did in the sentence before the JSON.
+To chart a value worked out from inputs saved together on one form, e.g. a ratio, query each input as its own target and add a \`calculateField\` transformation. Series are joined on time first, so the values of one save meet in one row:
+
+\`\`\`
+"targets": [ { "refId": "A", "metric": "yield" }, { "refId": "B", "metric": "dose" } ],
+"transformations": [ { "id": "calculateField", "options": { "mode": "binary", "alias": "Ratio", "replaceFields": true,
+  "binary": { "left": "yield", "operator": "/", "right": "dose" } } } ]
+\`\`\`
+
+- \`left\` and \`right\` are a target's metric (its \`alias\` if it has one) or a number; operators are + - * / % ^. \`"replaceFields": true\` keeps only the result; leave it out to chart the inputs beside it.
+- \`"mode": "reduceRow"\` with \`"reduce": { "reducer": "sum" | "mean" | "min" | "max", "include": ["<metric>", …] }\` combines several inputs instead, e.g. a total of three scores.
+- Give both targets the same \`aggregate\` and \`bucket\`, or neither. A save missing either value has no result.
+- It doesn't work for fields inside an input-group (weight × reps per set): every item of a save shares one time. Chart what's recorded there instead, or add a field for the combined value, and say which you did in the sentence before the JSON.
 
 `;
 
