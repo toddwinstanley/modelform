@@ -77,7 +77,95 @@ function formatDate(ms: number, format = 'YYYY-MM-DD HH:mm:ss'): string {
   return format.replace(/YYYY|YY|MM|DD|HH|mm|ss|SSS/g, (t) => tokens[t]);
 }
 
+/**
+ * A binary operand: a field's name or display name, or a number. Grafana writes it as a bare string
+ * (older dashboards) or as `{ matcher: { id: "byName", options } }` / `{ fixed }` (newer ones).
+ */
+type Operand = string | number | { matcher?: { id?: string; options?: unknown }; fixed?: string | number };
+
+const operandName = (o: Operand | undefined): string | undefined =>
+  o == null ? undefined : typeof o === 'object' ? (o.matcher?.options ?? o.fixed)?.toString() : String(o);
+
+const OPERATORS: Record<string, (a: number, b: number) => number> = {
+  '+': (a, b) => a + b,
+  '-': (a, b) => a - b,
+  '*': (a, b) => a * b,
+  '/': (a, b) => a / b,
+  '%': (a, b) => a % b,
+  '^': (a, b) => a ** b,
+};
+
+/** Grafana's reducer ids, as reduceRow takes them, over the row's non-null numbers. */
+const ROW_REDUCERS: Record<string, { label: string; fn: (vs: number[]) => number | null }> = {
+  sum: { label: 'Total', fn: (vs) => (vs.length ? vs.reduce((a, b) => a + b, 0) : null) },
+  mean: { label: 'Mean', fn: (vs) => (vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null) },
+  min: { label: 'Min', fn: (vs) => (vs.length ? Math.min(...vs) : null) },
+  max: { label: 'Max', fn: (vs) => (vs.length ? Math.max(...vs) : null) },
+  first: { label: 'First', fn: (vs) => vs[0] ?? null },
+  last: { label: 'Last', fn: (vs) => vs.at(-1) ?? null },
+  count: { label: 'Count', fn: (vs) => vs.length },
+  range: { label: 'Range', fn: (vs) => (vs.length ? Math.max(...vs) - Math.min(...vs) : null) },
+};
+
+const asNumber = (v: unknown): number | null => {
+  if (v == null || v === '' || typeof v === 'boolean') return v === true ? 1 : v === false ? 0 : null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** A new number field computed per row of one frame, or undefined when the options don't fit the frame. */
+function calculate(frame: DataFrame, multiple: boolean, options: Record<string, any>): Field | undefined {
+  const rows = frame.fields[0]?.values.length ?? 0;
+  const find = (name: string) => frame.fields.find((f) => f.name === name || fieldDisplayName(f, frame, multiple) === name);
+  const mode = options.mode ?? 'reduceRow';
+  if (mode === 'binary') {
+    const { left, right, operator = '*' } = (options.binary ?? {}) as { left?: Operand; right?: Operand; operator?: string };
+    const op = OPERATORS[operator];
+    const [l, r] = [operandName(left), operandName(right)];
+    if (!op || l == null || r == null) return;
+    // A name that isn't a field is a number, as Grafana reads the "2" in "A * 2".
+    const side = (name: string): ((i: number) => number | null) | undefined => {
+      const f = find(name);
+      if (f) return (i) => asNumber(f.values[i]);
+      const n = asNumber(name);
+      return n == null ? undefined : () => n;
+    };
+    const [a, b] = [side(l), side(r)];
+    if (!a || !b) return;
+    const values = Array.from({ length: rows }, (_, i) => {
+      const [x, y] = [a(i), b(i)];
+      if (x == null || y == null) return null;
+      const v = op(x, y);
+      return Number.isFinite(v) ? v : null;
+    });
+    return { name: options.alias || `${l} ${operator} ${r}`, type: 'number', values };
+  }
+  if (mode === 'reduceRow') {
+    const { reducer = 'sum', include } = (options.reduce ?? {}) as { reducer?: string; include?: string[] };
+    const red = ROW_REDUCERS[reducer];
+    if (!red) return;
+    const fields = include?.length ? include.map(find).filter((f): f is Field => !!f) : frame.fields.filter((f) => f.type === 'number');
+    if (!fields.length) return;
+    const values = Array.from({ length: rows }, (_, i) => red.fn(fields.map((f) => asNumber(f.values[i])).filter((v): v is number => v != null)));
+    return { name: options.alias || red.label, type: 'number', values };
+  }
+}
+
 const TRANSFORMERS: Record<string, Transformer> = {
+  // A field computed per row: from two fields, or a field and a number (binary), or across fields
+  // (reduceRow). Several frames are joined on time first, as Grafana does, so the entries of one
+  // Save (which share a time) meet in one row: yield ÷ dose per shot. A row missing a value, or a
+  // division by zero, gives null.
+  calculateField: (frames, options) => {
+    const joined = frames.length > 1 ? TRANSFORMERS.joinByField(frames, {}) : frames;
+    const multiple = joined.length > 1;
+    return joined.map((frame) => {
+      const field = calculate(frame, multiple, options);
+      if (!field) return frame;
+      const time = frame.fields.find((f) => f.type === 'time');
+      return { ...frame, fields: options.replaceFields ? [...(time ? [time] : []), field] : [...frame.fields, field] };
+    });
+  },
   convertFieldType: (frames, { conversions = [] }) =>
     frames.map((frame) => ({
       ...frame,
