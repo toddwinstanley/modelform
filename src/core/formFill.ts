@@ -22,6 +22,8 @@ export interface FillField {
   unit?: string;
   min?: number;
   max?: number;
+  /** Number fields: the input's step. A whole number (1 by default) means whole numbers only. */
+  step?: number;
   /** Choice labels, for choice and choices fields; a slider's labels for a number field. */
   choices?: string[];
 }
@@ -48,13 +50,13 @@ export function fillForm(dashboard: Dashboard, choices: Record<string, InputChoi
     let field: FillField;
     switch (p.type) {
       case 'input-number':
-        field = { ...base, type: 'number', unit: o.unit, min: o.min, max: o.max };
+        field = { ...base, type: 'number', unit: o.unit, min: o.min, max: o.max, step: o.step ?? 1 };
         break;
       case 'input-rating':
-        field = { ...base, type: 'number', min: Math.round(o.min ?? 1), max: Math.round(o.max ?? 5) };
+        field = { ...base, type: 'number', min: Math.round(o.min ?? 1), max: Math.round(o.max ?? 5), step: 1 };
         break;
       case 'input-slider':
-        field = { ...base, type: 'number', unit: o.unit, min: o.min ?? 0, max: o.max ?? 10, choices: o.labels?.length ? o.labels : undefined };
+        field = { ...base, type: 'number', unit: o.unit, min: o.min ?? 0, max: o.max ?? 10, step: o.step ?? 1, choices: o.labels?.length ? o.labels : undefined };
         break;
       case 'input-duration':
         field = { ...base, type: 'duration' };
@@ -85,8 +87,11 @@ function describe(f: FillField): string {
   const range =
     f.min != null && f.max != null ? `, from ${f.min} to ${f.max}` : f.min != null ? `, ${f.min} or more` : f.max != null ? `, at most ${f.max}` : '';
   switch (f.type) {
-    case 'number':
-      return `a number${f.unit ? ` in ${f.unit}` : ''}${range}${f.choices ? ` (${f.choices.join(' … ')} along the scale)` : ''}`;
+    case 'number': {
+      const whole = f.step === undefined || Number.isInteger(f.step);
+      const precision = whole ? '' : ` (to ${f.step})`;
+      return `a ${whole ? 'whole number' : 'number'}${f.unit ? ` in ${f.unit}` : ''}${precision}${range}${f.choices ? ` (${f.choices.join(' … ')} along the scale)` : ''}`;
+    }
     case 'duration':
       return 'a duration in seconds';
     case 'choice':
@@ -112,7 +117,7 @@ export function fillSchema(form: FillForm): Record<string, unknown> {
     switch (f.type) {
       case 'number':
       case 'duration':
-        properties[f.key] = { type: 'number', description, ...(f.min != null && { minimum: f.min }), ...(f.max != null && { maximum: f.max }) };
+        properties[f.key] = { type: f.type === 'number' && (f.step === undefined || Number.isInteger(f.step)) ? 'integer' : 'number', description, ...(f.min != null && { minimum: f.min }), ...(f.max != null && { maximum: f.max }) };
         break;
       case 'choice':
         properties[f.key] = { type: 'string', enum: f.choices, description };
