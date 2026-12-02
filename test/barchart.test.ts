@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DataFrame, Panel } from '../src/core';
-import { barAxes, barCategory, barFraction, categoryLabels } from '../src/ui/chart';
+import { barAxes, barCategory, barFrames, barFraction, categoryLabels, formatTimeTick } from '../src/ui/chart';
 
 const day = 86_400_000;
 const t0 = Date.UTC(2026, 9, 14);
@@ -67,4 +67,51 @@ it('extends the axis below 0 for negative values, and raises it to a set min', (
   const laps = barAxes([{ min: 90 }], [[92.4, 95.1]], 4)[0];
   expect(laps.bottom).toBe(90);
   expect(laps.ticks[0]).toBeGreaterThanOrEqual(90);
+});
+
+describe('bar chart with several queries', () => {
+  const series = (name: string, times: number[], values: number[]): DataFrame => ({
+    fields: [
+      { name: 'Time', type: 'time', values: times },
+      { name, type: 'number', values, config: { displayName: name } },
+    ],
+  });
+
+  it('joins the frames on time, one bar per query in each group', () => {
+    const [frame, ...rest] = barFrames(panel(), [series('exercise', [t0, t0 + day], [1, 0]), series('reading', [t0 + day], [1]), series('meditation', [t0], [0])]);
+    expect(rest).toEqual([]);
+    expect(frame.fields.map((f) => f.config?.displayName ?? f.name)).toEqual(['Time', 'exercise', 'reading', 'meditation']);
+    expect(frame.fields[0].values).toEqual([t0, t0 + day]);
+    expect(frame.fields.slice(1).map((f) => f.values)).toEqual([[1, 0], [null, 1], [0, null]]);
+  });
+
+  it('leaves frames grouped by a text field as they are', () => {
+    const byText: DataFrame = { fields: [{ name: 'Activity', type: 'string', values: ['run'] }, { name: 'n', type: 'number', values: [2] }] };
+    const frames = [byText, series('x', [t0], [1])];
+    expect(barFrames(panel(), frames)).toBe(frames);
+  });
+
+  it('leaves a single frame alone', () => {
+    const frames = [perDay];
+    expect(barFrames(panel(), frames)).toBe(frames);
+  });
+});
+
+describe('date labels never read as a day of the month', () => {
+  const monthYear = (t: number) => `${new Date(t).toLocaleDateString(undefined, { month: 'short' })} \u2019${String(new Date(t).getFullYear()).slice(2)}`;
+
+  it('labels a single bar with its date', () => {
+    const one = { name: 'time', type: 'time' as const, values: [new Date(2026, 11, 2).getTime()] };
+    expect(categoryLabels(one)).toEqual([new Date(2026, 11, 2).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })]);
+  });
+
+  it('labels monthly bars with an apostrophe year', () => {
+    const months = { name: 'time', type: 'time' as const, values: [new Date(2026, 10, 1).getTime(), new Date(2026, 11, 1).getTime()] };
+    expect(categoryLabels(months)).toEqual(months.values.map(monthYear));
+  });
+
+  it('marks the year on long time-series axes', () => {
+    const t = new Date(2026, 5, 1).getTime();
+    expect(formatTimeTick(t, 200 * day)).toBe(monthYear(t));
+  });
 });

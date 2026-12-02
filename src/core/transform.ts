@@ -253,6 +253,11 @@ const TRANSFORMERS: Record<string, Transformer> = {
     ),
 };
 
+/** Outer join of frames on each one's time field (or `byField`), as Grafana's joinByField does: one frame, a column per series. */
+export function joinFrames(frames: DataFrame[], byField?: string): DataFrame[] {
+  return TRANSFORMERS.joinByField(frames, { byField });
+}
+
 /**
  * Applies a panel's transformations in order. Ones modelform doesn't implement are skipped,
  * so their panels render the untransformed data as they did before transformations were supported.
