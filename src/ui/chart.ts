@@ -62,6 +62,41 @@ export function barCategory(panel: Panel, frame: DataFrame): Field | undefined {
   return frame.fields.find((f) => f.type === 'string') ?? frame.fields.find((f) => f.type === 'time');
 }
 
+/**
+ * Width for a bar chart's y axis: room for its longest tick label at the 10 pt tick font (≈6 pt a character, plus the
+ * 6 pt gap to the plot), so a unit such as " min" isn't cut off. Clamped so a huge number can't squeeze the bars.
+ */
+export function axisWidth(tickLabels: string[]): number {
+  const longest = Math.max(0, ...tickLabels.map((l) => l.length));
+  return Math.min(80, Math.max(24, Math.ceil(longest * 6) + 10));
+}
+
+export interface BarLabelSlot {
+  /** The bar group this label names. */
+  index: number;
+  left: number;
+  width: number;
+}
+
+/**
+ * Where to put x labels under `count` bar groups across `plotWidth` (groups `gap` apart): every nth group, so each
+ * shown label has at least `minWidth` and runs up to the next one, centred on its group. The first and last may hang
+ * past the plot's edges (into the space under the y axis, or the card's padding) rather than shift off their bars.
+ */
+export function barLabelSlots(count: number, plotWidth: number, gap = 2, minWidth = 44): BarLabelSlot[] {
+  if (count <= 0 || plotWidth <= 0) return [];
+  const slot = Math.max(0, (plotWidth - gap * (count - 1)) / count);
+  const pitch = slot + gap;
+  const every = Math.max(1, Math.ceil(minWidth / pitch));
+  const width = Math.min(plotWidth, every * pitch);
+  const out: BarLabelSlot[] = [];
+  for (let i = 0; i < count; i += every) {
+    const centre = i * pitch + slot / 2;
+    out.push({ index: i, left: centre - width / 2, width });
+  }
+  return out;
+}
+
 /** Bar chart category labels. Times are dates, or times of day when the bars are less than a day apart. */
 export function categoryLabels(field: Field): string[] {
   if (field.type !== 'time') return field.values.map((v) => (v == null ? '' : String(v)));
