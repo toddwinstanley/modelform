@@ -107,9 +107,11 @@ export function GeomapPanel({ panel, frames }: PanelProps) {
     onStartShouldSetResponder: () => true,
     // Keep the gesture while panning instead of handing it to the dashboard's scroll view.
     onResponderTerminationRequest: () => false,
+    // Returning true keeps the native scroll view out of the pan too, so it can't scroll under it and swallow the next tap.
     onResponderGrant: (e: any) => {
       const t = e.nativeEvent;
       gesture.current = { x: t.pageX, y: t.pageY, lx: t.locationX, ly: t.locationY, view, moved: false };
+      return true;
     },
     onResponderMove: (e: any) => {
       const g = gesture.current;
