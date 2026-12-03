@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { entriesSavedWith, formatClock, parseClockDigits, textSuggestions, type Entry, type InputPanel, type InputValue } from '../../core/inputs';
 import { unitFor } from '../../core/format';
+import { CONTROL_TEXT_MAX } from '../textScale';
 import { startOf } from '../../core/time';
 import { Chip } from '../Toolbar';
 import { useDashTheme } from '../theme';
@@ -78,6 +79,7 @@ function NumberInput({ panel, value, onChange }: InputProps) {
         <StepButton label="−" onPress={() => bump(-1)} compact={compact} />
         <View style={[styles.numberField, compact && styles.numberFieldCompact, { borderColor: theme.border }]}>
           <TextInput
+            maxFontSizeMultiplier={CONTROL_TEXT_MAX}
             value={text}
             onChangeText={(t) => {
               setText(t);
@@ -93,7 +95,7 @@ function NumberInput({ panel, value, onChange }: InputProps) {
             selectTextOnFocus
           />
           {/* Too narrow for the unit and the value; put the unit in the panel title instead. */}
-          {unit && !compact ? <Text style={[styles.unit, { color: theme.textMuted }]}>{unit}</Text> : null}
+          {unit && !compact ? <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.unit, { color: theme.textMuted }]}>{unit}</Text> : null}
           <MicButton dictation={dictation} title={panel.title} size={compact ? 24 : 28} />
         </View>
         <StepButton label="+" onPress={() => bump(1)} compact={compact} />
@@ -123,6 +125,7 @@ function DurationInput({ panel, value, onChange }: InputProps) {
     <View style={styles.dictated}>
       <View style={[styles.numberField, { borderColor: invalid ? theme.danger : theme.border }]}>
         <TextInput
+          maxFontSizeMultiplier={CONTROL_TEXT_MAX}
           value={masked}
           onChangeText={(t) => {
             const d = t.replace(/\D/g, '').replace(/^0+/, '').slice(0, 6);
@@ -161,7 +164,7 @@ function StepButton({ label, onPress, compact }: { label: string; onPress(): voi
       accessibilityLabel={label === '+' ? 'Increase' : 'Decrease'}
       style={({ pressed }) => [styles.stepBtn, compact && styles.stepBtnCompact, { borderColor: theme.border, backgroundColor: pressed ? theme.grid : theme.surface }]}
     >
-      <Text style={[styles.stepText, { color: theme.text }]}>{label}</Text>
+      <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.stepText, { color: theme.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -193,9 +196,9 @@ function SliderInput({ panel, value, onChange }: InputProps) {
   return (
     <View style={styles.sliderWrap}>
       <View style={styles.sliderLabels}>
-        {!labels?.length && <Text style={[styles.minmax, { color: theme.textMuted }]}>{min}</Text>}
-        <Text style={[styles.sliderValue, { color: theme.text }, !!labels?.length && styles.sliderValueCentered]}>{display}</Text>
-        {!labels?.length && <Text style={[styles.minmax, { color: theme.textMuted }]}>{max}</Text>}
+        {!labels?.length && <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.minmax, { color: theme.textMuted }]}>{min}</Text>}
+        <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.sliderValue, { color: theme.text }, !!labels?.length && styles.sliderValueCentered]}>{display}</Text>
+        {!labels?.length && <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.minmax, { color: theme.textMuted }]}>{max}</Text>}
       </View>
       <View
         onLayout={onLayout}
@@ -234,7 +237,7 @@ function SliderInput({ panel, value, onChange }: InputProps) {
             const last = labels.length - 1;
             const edge = i === 0 ? styles.tickStart : i === last ? styles.tickEnd : { left: `${(i / last) * 100}%` as const };
             return (
-              <Text key={i} style={[styles.minmax, styles.tick, edge, { color: theme.textMuted }]} numberOfLines={1}>
+              <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} key={i} style={[styles.minmax, styles.tick, edge, { color: theme.textMuted }]} numberOfLines={1}>
                 {l}
               </Text>
             );
@@ -309,7 +312,7 @@ function RatingInput({ panel, value, onChange }: InputProps) {
             accessibilityState={{ selected: value === n }}
             style={[styles.ratingDot, { borderColor: on ? theme.accent : theme.border, backgroundColor: on ? theme.accent : theme.surface }]}
           >
-            <Text style={{ color: on ? '#fff' : theme.textSecondary, fontWeight: '600' }}>{n}</Text>
+            <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: on ? '#fff' : theme.textSecondary, fontWeight: '600' }}>{n}</Text>
           </Pressable>
         );
       })}
@@ -440,9 +443,11 @@ function CounterInput({ panel }: { panel: InputPanel }) {
       <View style={{ flex: 1 }}>
         <Text style={[styles.counterValue, { color: theme.text }]}>
           {today}
-          {unit ? <Text style={{ fontSize: 14, color: theme.textMuted }}>{` ${unitFor(today, unit)}`}</Text> : null}
+          {unit ? <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ fontSize: 14, color: theme.textMuted }}>{` ${unitFor(today, unit)}`}</Text> : null}
         </Text>
-        <Text style={{ color: theme.textMuted, fontSize: 12 }}>today</Text>
+        <Text style={{ color: theme.textMuted, fontSize: 12 }} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
+          today
+        </Text>
       </View>
       <Pressable
         onPress={() => store.add([{ metric, ts: Date.now(), value: increment, text: null }])}
@@ -450,7 +455,7 @@ function CounterInput({ panel }: { panel: InputPanel }) {
         accessibilityLabel={`Add ${increment}`}
         style={({ pressed }) => [styles.counterBtn, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
       >
-        <Text style={styles.counterBtnText}>+{increment}</Text>
+        <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={styles.counterBtnText}>+{increment}</Text>
       </Pressable>
     </View>
   );

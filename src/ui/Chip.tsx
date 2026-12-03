@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { useDashTheme } from './theme';
+import { CONTROL_TEXT_MAX } from './textScale';
 
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress(): void }) {
   const theme = useDashTheme();
@@ -14,7 +15,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
         pressed && { opacity: 0.7 },
       ]}
     >
-      <Text style={[styles.chipText, { color: selected ? '#fff' : theme.text }]} numberOfLines={1}>
+      <Text style={[styles.chipText, { color: selected ? '#fff' : theme.text }]} numberOfLines={1} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
         {label}
       </Text>
     </Pressable>

@@ -8,6 +8,7 @@ import { ALL, valueText, visibleVariables } from '../core/variables';
 import { useDashboard } from './context';
 import { TimeRangeSheet } from './TimeRangeSheet';
 import { useDashTheme } from './theme';
+import { CONTROL_TEXT_MAX } from './textScale';
 
 export { Chip } from './Chip';
 
@@ -64,7 +65,9 @@ export function DashboardToolbar({ presets = TIME_PRESETS }: { presets?: typeof 
                 accessibilityState={{ selected }}
                 style={({ pressed }) => [styles.segment, selected && { backgroundColor: theme.accent }, pressed && { opacity: 0.7 }]}
               >
-                <Text style={[styles.segmentText, { color: selected ? '#fff' : theme.textSecondary }]}>{p.label}</Text>
+                <Text style={[styles.segmentText, { color: selected ? '#fff' : theme.textSecondary }]} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
+                  {p.label}
+                </Text>
               </Pressable>
             );
           })}

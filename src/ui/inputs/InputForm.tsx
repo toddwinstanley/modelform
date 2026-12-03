@@ -27,6 +27,7 @@ import type { EntryStore } from '../../core/local';
 import type { Dashboard } from '../../core/schema';
 import { DashboardProvider } from '../context';
 import { DashboardView } from '../DashboardView';
+import { CONTROL_TEXT_MAX } from '../textScale';
 import { webSpeechRecognizer, type SpeechRecognizer } from '../speech';
 import { useDashTheme } from '../theme';
 import { MicButton } from './Dictation';
@@ -310,13 +311,15 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
                   footer's first button closes it. Voice fill comes back once it's down. */}
               {keyboardShown && !voice.listening ? (
                 <Pressable onPress={() => Keyboard.dismiss()} style={styles.secondary} accessibilityRole="button" accessibilityLabel="Done, close the keyboard" hitSlop={6}>
-                  <Text style={{ color: theme.accent, fontWeight: '600' }}>Done</Text>
+                  <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: theme.accent, fontWeight: '600' }}>Done</Text>
                 </Pressable>
               ) : (
                 voice.available && <MicButton dictation={voice} label="Fill the form by voice" size={36} />
               )}
               <Text
                 style={[styles.status, { color: status?.startsWith('Can’t') || status?.startsWith('Couldn’t') ? theme.danger : theme.textSecondary }]}
+                maxFontSizeMultiplier={CONTROL_TEXT_MAX}
+                numberOfLines={2}
                 accessibilityLiveRegion="polite"
               >
                 {voice.listening
@@ -337,7 +340,7 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
                   style={styles.secondary}
                   accessibilityRole="button"
                 >
-                  <Text style={{ color: theme.textSecondary, fontWeight: '500' }}>Undo</Text>
+                  <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: theme.textSecondary, fontWeight: '500' }}>Undo</Text>
                 </Pressable>
               )}
               {dirty > 0 && !beforeFill && (
@@ -352,7 +355,7 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
                   style={styles.secondary}
                   accessibilityRole="button"
                 >
-                  <Text style={{ color: theme.textSecondary, fontWeight: '500' }}>Discard</Text>
+                  <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: theme.textSecondary, fontWeight: '500' }}>Discard</Text>
                 </Pressable>
               )}
               <Pressable
@@ -361,7 +364,7 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.save, { backgroundColor: theme.accent, opacity: !dirty ? 0.4 : pressed ? 0.8 : 1 }]}
               >
-                <Text style={styles.saveText}>Save</Text>
+                <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={styles.saveText}>Save</Text>
               </Pressable>
             </View>
           }
@@ -451,9 +454,11 @@ function TimestampPicker({ offsetMs, onChange }: { offsetMs: number; onChange(ms
 
   return (
     <View style={[styles.when, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.whenLabel, { color: theme.textMuted }]}>Recording for</Text>
-        <Text style={[styles.whenValue, { color: theme.text }]}>
+      <View style={styles.whenText}>
+        <Text style={[styles.whenLabel, { color: theme.textMuted }]} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
+          Recording for
+        </Text>
+        <Text style={[styles.whenValue, { color: theme.text }]} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
           {offsetMs === 0
             ? 'Now'
             : when.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
@@ -465,12 +470,16 @@ function TimestampPicker({ offsetMs, onChange }: { offsetMs: number; onChange(ms
         ['+1h', HOUR],
       ].map(([label, ms]) => (
         <Pressable key={label} onPress={step(ms as number)} style={[styles.stepBtn, { borderColor: theme.border }]} accessibilityRole="button">
-          <Text style={{ color: theme.text, fontSize: 13 }}>{label}</Text>
+          <Text style={{ color: theme.text, fontSize: 13 }} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
+            {label}
+          </Text>
         </Pressable>
       ))}
       {offsetMs !== 0 && (
         <Pressable onPress={() => onChange(0)} style={[styles.stepBtn, { borderColor: theme.accent }]} accessibilityRole="button">
-          <Text style={{ color: theme.accent, fontSize: 13, fontWeight: '600' }}>Now</Text>
+          <Text style={{ color: theme.accent, fontSize: 13, fontWeight: '600' }} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
+            Now
+          </Text>
         </Pressable>
       )}
     </View>
@@ -483,7 +492,9 @@ const styles = StyleSheet.create({
   secondary: { paddingHorizontal: 8, paddingVertical: 10 },
   save: { paddingHorizontal: 22, paddingVertical: 10, borderRadius: 8 },
   saveText: { color: '#fff', fontWeight: '600', fontSize: 15 },
-  when: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 12, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  // The step buttons wrap below the label when Larger Text leaves no room beside it.
+  when: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: 12, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  whenText: { flexGrow: 1, flexShrink: 1, minWidth: 120 },
   whenLabel: { fontSize: 11 },
   whenValue: { fontSize: 15, fontWeight: '600' },
   stepBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, borderWidth: 1 },
