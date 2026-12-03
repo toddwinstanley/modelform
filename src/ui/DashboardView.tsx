@@ -28,6 +28,7 @@ import { InputPanelBody } from './inputs/InputPanels';
 import { panelComponent } from './panels/registry';
 import { useLayout } from './panels/common';
 import { useDashTheme } from './theme';
+import { CONTROL_TEXT_MAX } from './textScale';
 
 const GAP = 8;
 const SIDE = 12;
@@ -96,7 +97,7 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable }: Da
                     accessibilityState={{ expanded: !collapsed }}
                   >
                     <Text style={[styles.chevron, { color: theme.textMuted }]}>{collapsed ? '▸' : '▾'}</Text>
-                    <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={2}>
+                    <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={2} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
                       {interpolate(section.row.title ?? '', { values: variables, info: variableInfo, scoped: section.row.scopedVars, timezone: dashboard.timezone })}
                     </Text>
                   </Pressable>
@@ -241,6 +242,7 @@ function PanelError({ panel, width, height, error }: { panel: Panel; width: numb
 
 function PanelCardContent({ panel, width, height, deferred, grow }: PanelCardProps) {
   const theme = useDashTheme();
+  const { fontScale } = useWindowDimensions();
   const { dashboard, variables, variableInfo } = useDashboard();
   const { resolve, openLinks } = usePanelLinks(panel);
   const group = isInputGroup(panel);
@@ -251,22 +253,24 @@ function PanelCardContent({ panel, width, height, deferred, grow }: PanelCardPro
   const filled = !group && isInputPanel(panel) && !!form?.filled?.(panel.options.metric);
   const hasTitle = !!panel.title || hasLinks || !!problem || filled;
   const title = panel.title ? interpolate(panel.title, { values: variables, info: variableInfo, scoped: panel.scopedVars, timezone: dashboard.timezone }) : '';
+  // The title row grows with Larger Text (up to the controls' cap) instead of clipping its title.
+  const titleH = Math.ceil((TITLE_H - 8) * Math.min(Math.max(1, fontScale), CONTROL_TEXT_MAX)) + 8;
   // A group scrolls its items inside its card, so only single inputs grow.
   const size = grow && input && !group ? { minHeight: height } : { height };
   return (
     <View style={[styles.card, { width, ...size, backgroundColor: theme.surface, borderColor: filled ? theme.accent : theme.border }, filled && { borderWidth: 2 }]}>
       {hasTitle && (
-        <View style={styles.titleRow}>
-          <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
+        <View style={[styles.titleRow, { height: titleH - 8 }]}>
+          <Text style={[styles.title, { color: theme.text }]} numberOfLines={1} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
             {title}
           </Text>
           {filled && !problem && (
-            <Text style={[styles.problem, { color: theme.accent }]} numberOfLines={1}>
+            <Text style={[styles.problem, { color: theme.accent }]} numberOfLines={1} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
               From voice
             </Text>
           )}
           {!!problem && (
-            <Text style={[styles.problem, { color: theme.danger }]} numberOfLines={1} accessibilityRole="alert">
+            <Text style={[styles.problem, { color: theme.danger }]} numberOfLines={1} maxFontSizeMultiplier={CONTROL_TEXT_MAX} accessibilityRole="alert">
               {problem}
             </Text>
           )}
@@ -287,7 +291,7 @@ function PanelCardContent({ panel, width, height, deferred, grow }: PanelCardPro
         {deferred && !input ? null : input ? (
           group ? <InputGroupBody panel={panel} /> : <InputPanelBody panel={panel as InputPanel} />
         ) : (
-          <DataPanelBody panel={panel} width={width - 24} height={height - (hasTitle ? TITLE_H : 0) - 16} />
+          <DataPanelBody panel={panel} width={width - 24} height={height - (hasTitle ? titleH : 0) - 16} />
         )}
       </View>
     </View>
@@ -331,7 +335,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: GAP },
   gridCell: { position: 'absolute' },
   card: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, height: TITLE_H - 8, marginBottom: 8 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 8 },
   title: { flex: 1, fontSize: 13, fontWeight: '600' },
   titleLink: { paddingTop: 1 },
   problem: { fontSize: 12, fontWeight: '600', flexShrink: 1 },
