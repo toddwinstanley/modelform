@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { entriesSavedWith, formatClock, parseClockDigits, textSuggestions, type Entry, type InputPanel, type InputValue } from '../../core/inputs';
+import { unitFor } from '../../core/format';
 import { startOf } from '../../core/time';
 import { Chip } from '../Toolbar';
 import { useDashTheme } from '../theme';
@@ -205,6 +206,7 @@ function SliderInput({ panel, value, onChange }: InputProps) {
         onResponderGrant={(e) => set(e.nativeEvent.locationX)}
         onResponderMove={(e) => set(e.nativeEvent.locationX)}
         accessibilityRole="adjustable"
+        accessibilityLabel={panel.title}
         accessibilityValue={{ min, max, now: v ?? undefined, text: v == null ? undefined : display }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) =>
@@ -438,7 +440,7 @@ function CounterInput({ panel }: { panel: InputPanel }) {
       <View style={{ flex: 1 }}>
         <Text style={[styles.counterValue, { color: theme.text }]}>
           {today}
-          {unit ? <Text style={{ fontSize: 14, color: theme.textMuted }}>{` ${unit}`}</Text> : null}
+          {unit ? <Text style={{ fontSize: 14, color: theme.textMuted }}>{` ${unitFor(today, unit)}`}</Text> : null}
         </Text>
         <Text style={{ color: theme.textMuted, fontSize: 12 }}>today</Text>
       </View>
