@@ -204,7 +204,7 @@ function SliderInput({ panel, value, onChange }: InputProps) {
   };
 
   return (
-    <View style={styles.sliderWrap}>
+    <View style={[styles.sliderWrap, Platform.OS === 'android' && styles.sliderAndroid]}>
       <View style={styles.sliderLabels}>
         {!labels?.length && <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.minmax, { color: theme.textMuted }]}>{min}</Text>}
         <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.sliderValue, { color: theme.text }, !!labels?.length && styles.sliderValueCentered]}>{display}</Text>
@@ -505,6 +505,10 @@ const styles = StyleSheet.create({
   tickStart: { left: 0, marginLeft: 0, textAlign: 'left' },
   tickEnd: { right: 0, marginLeft: 0, textAlign: 'right' },
   sliderHit: { height: 32, justifyContent: 'center' },
+  // Android takes a swipe that starts near either screen edge as Back before the app sees it, so a drag from the low
+  // end of the track left the form instead. The form's own padding puts the track 24dp in, inside that zone on most
+  // phones; this moves it to 40dp. How wide the zone is depends on the phone and its Back sensitivity setting.
+  sliderAndroid: { paddingHorizontal: 16 },
   track: { height: 6, borderRadius: 3, overflow: 'hidden' },
   trackFill: { position: 'absolute', height: '100%' },
   thumb: { position: 'absolute', width: 22, height: 22, borderRadius: 11, borderWidth: 2, top: 5 },
