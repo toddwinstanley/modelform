@@ -296,3 +296,15 @@ export function valueColor(value: number | null, config: FieldConfig, fallback: 
   }
   return fallback;
 }
+
+/**
+ * A counted unit, singular for exactly one: 1 glass, 2 glasses. Configs give the plural, so the singular comes from
+ * the usual English endings (which also suit simple Spanish and French plurals); a unit that doesn't look like a
+ * plural ("kg", "min", "glass") is left as it is.
+ */
+export function unitFor(count: number, unit: string): string {
+  if (Math.abs(count) !== 1 || unit.length <= 2) return unit;
+  if (/(ss|x|ch|sh)es$/i.test(unit)) return unit.slice(0, -2);
+  if (/ss$/i.test(unit) || !/s$/i.test(unit)) return unit;
+  return unit.slice(0, -1);
+}
