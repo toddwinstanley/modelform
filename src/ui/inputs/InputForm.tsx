@@ -196,7 +196,8 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
       value,
       setValue: (m, v) => {
         setStatus(null);
-        setEdits((e) => ({ ...e, [m]: v }));
+        // Same value: keep the same object, so nothing re-renders (a slider drag repeats its value many times).
+        setEdits((e) => (m in e && Object.is(e[m], v) ? e : { ...e, [m]: v }));
         setFilled((f) => {
           if (!(m in f)) return f;
           const { [m]: _, ...rest } = f;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { entriesSavedWith, formatClock, parseClockDigits, textSuggestions, type Entry, type InputPanel, type InputValue } from '../../core/inputs';
 import { unitFor } from '../../core/format';
@@ -187,10 +187,20 @@ function SliderInput({ panel, value, onChange }: InputProps) {
   };
   const display = v == null ? 'Drag to set' : labelAt(v) ?? `${v}${unit ? ` ${unit}` : ''}`;
 
+  // A drag sends dozens of moves a second, but the value only changes at each step. Passing on only the changes keeps
+  // the form from re-rendering on every move, which on a phone queued up enough work to freeze it for seconds.
+  const sent = useRef<number | null>(v);
+  // Follow the value when it changes from outside the drag (voice fill, Discard, a saved entry).
+  useEffect(() => {
+    sent.current = v;
+  }, [v]);
   const set = (x: number) => {
     if (!size.width) return;
     const raw = min + Math.min(1, Math.max(0, x / size.width)) * (max - min);
-    onChange(Number((Math.round((raw - min) / step) * step + min).toFixed(decimalsOf(step))));
+    const next = Number((Math.round((raw - min) / step) * step + min).toFixed(decimalsOf(step)));
+    if (next === sent.current) return;
+    sent.current = next;
+    onChange(next);
   };
 
   return (
@@ -206,7 +216,12 @@ function SliderInput({ panel, value, onChange }: InputProps) {
         onStartShouldSetResponder={() => true}
         onMoveShouldSetResponder={() => true}
         onResponderTerminationRequest={() => false}
-        onResponderGrant={(e) => set(e.nativeEvent.locationX)}
+        // Returning true keeps the gesture from the form's scroll view too. Otherwise it could start scrolling under
+        // the drag and then take the next tap as "stop scrolling", so that tap did nothing.
+        onResponderGrant={(e) => {
+          set(e.nativeEvent.locationX);
+          return true;
+        }}
         onResponderMove={(e) => set(e.nativeEvent.locationX)}
         accessibilityRole="adjustable"
         accessibilityLabel={panel.title}
