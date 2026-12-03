@@ -1,17 +1,20 @@
-import { useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ScrollViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isInputGroup, isInputPanel, type InputPanel } from '../core/inputs';
@@ -68,12 +71,19 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable }: Da
   const maxPanelH = Math.max(MIN_PANEL_H, viewportH - SIDE * 2);
   const contentW = width - SIDE * 2;
   const canRefresh = refreshable ?? dashboard.panels.some((p) => panelHasQueries(p) || p.panels?.some(panelHasQueries));
+  const scroll = useRef<ScrollViewInstance>(null);
+  const scrollY = useRef(0);
+  useRevealFocusedInput(scroll, scrollY);
 
   return (
     <View style={[styles.fill, { backgroundColor: theme.background }]} onLayout={onLayout}>
       {width > 0 && (
         <ScrollView
-          onScroll={onScroll}
+          ref={scroll}
+          onScroll={(e) => {
+            scrollY.current = e.nativeEvent.contentOffset.y;
+            onScroll(e);
+          }}
           // A pinned tooltip would scroll away with its chart; close it instead.
           onScrollBeginDrag={() => setPinned(null)}
           onLayout={onViewportLayout}
@@ -125,6 +135,33 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable }: Da
       {footer}
     </View>
   );
+}
+
+/** Space left below a revealed field, so its edge isn't flush with the keyboard or the form's footer. */
+const REVEAL_MARGIN = 16;
+
+/**
+ * iOS doesn't scroll a focused field into view. Once the keyboard is up and the screen has made room for it, a field
+ * near the bottom of a form can sit below what's visible, so you'd type without seeing it. Android does this itself.
+ */
+function useRevealFocusedInput(scroll: RefObject<ScrollViewInstance | null>, scrollY: RefObject<number>) {
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      const input = TextInput.State.currentlyFocusedInput();
+      const view = scroll.current;
+      if (!input || !view) return;
+      view.measureInWindow((_vx, viewTop, _vw, viewH) => {
+        input.measureInWindow((_ix, inputTop, _iw, inputH) => {
+          // Only fields in this scroll view's column, starting below its top edge.
+          if (inputTop < viewTop) return;
+          const overflow = inputTop + inputH + REVEAL_MARGIN - (viewTop + viewH);
+          if (overflow > 0) view.scrollTo({ y: scrollY.current + overflow, animated: true });
+        });
+      });
+    });
+    return () => sub.remove();
+  }, [scroll, scrollY]);
 }
 
 /**
