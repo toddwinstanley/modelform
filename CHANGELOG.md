@@ -1,5 +1,11 @@
 # @modelform/react-native
 
+## 0.18.10
+
+### Patch Changes
+
+- d76a948: On Android, sliders sit further in from the screen edges, so a drag that starts at the low end of the track no longer triggers the system Back gesture.
+
 ## 0.18.9
 
 ### Patch Changes
