@@ -30,7 +30,7 @@ Forms hold input panels. Each records to a \`metric\` (lowercase words joined wi
 | input-toggle | yes or no (records 1 or 0) | |
 | input-rating | a score, e.g. 1 to 5 | min, max |
 | input-text | free text | placeholder, suggest (offer earlier values) |
-| input-counter | taps that add up, e.g. glasses of water | increment, unit |
+| input-counter | taps that add up through the day, e.g. glasses of water: each tap saves an entry at once and it shows today's total. It only adds (no −), so for a score or anything that goes down, use input-number | increment, unit |
 | input-duration | a length of time, recorded in seconds | placeholder |
 
 A form can set \`"localOnly": true\` (beside \`"kind"\`) to keep what it records on the device where it's recorded: it's never synced to an account, other devices or assistants. Use it only when asked, e.g. for a private journal.
