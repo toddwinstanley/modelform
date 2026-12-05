@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DataFrame, Panel } from '../src/core';
-import { axisWidth, barAxes, barCategory, barFrames, barFraction, barLabelSlots, categoryLabels, formatTimeTick } from '../src/ui/chart';
+import { axisWidth, barAxes, barCategory, barColor, barFrames, barFraction, barLabelSlots, categoryLabels, formatTimeTick } from '../src/ui/chart';
 
 const day = 86_400_000;
 const t0 = Date.UTC(2026, 9, 14);
@@ -150,5 +150,20 @@ describe('bar chart axis labels fit', () => {
   it('handles no bars and no width', () => {
     expect(barLabelSlots(0, 320)).toEqual([]);
     expect(barLabelSlots(5, 0)).toEqual([]);
+  });
+});
+
+describe('barColor', () => {
+  const margin = { color: { mode: 'thresholds' }, thresholds: { mode: 'absolute', steps: [{ value: null, color: 'red' }, { value: 1, color: 'green' }] } } as const;
+
+  it('colors each bar by its threshold step with color mode "thresholds"', () => {
+    expect(barColor(5, margin as any, '#123456')).toBe(barColor(1, margin as any, '#123456'));
+    expect(barColor(5, margin as any, '#123456')).not.toBe(barColor(-3, margin as any, '#123456'));
+    expect(barColor(5, margin as any, '#123456')).not.toBe('#123456');
+  });
+
+  it('keeps the series color otherwise, and for a missing value', () => {
+    expect(barColor(5, { thresholds: margin.thresholds } as any, '#123456')).toBe('#123456');
+    expect(barColor(null, margin as any, '#123456')).toBe('#123456');
   });
 });

@@ -51,13 +51,15 @@ Chart panels read the app's entries with \`"datasource": { "type": "modelform-lo
 |---|---|---|
 | timeseries | values over time | 7–8 |
 | barchart | totals per day, week or category | 7–8 |
-| stat | one big number; \`"options": { "reduceOptions": { "calcs": ["lastNotNull" or "mean" or "sum"] } }\` | 4 |
+| stat | one big number; \`"options": { "reduceOptions": { "calcs": ["lastNotNull" or "mean" or "sum" or "count"] } }\` | 4 |
 | gauge, bargauge | a value against a range (set min and max) | 5–6 |
 | piechart | how a total splits, e.g. by choice with groupBy "text" and aggregate "count" | 8 |
 | table | rows of values | 8 |
 | text | markdown notes: \`"options": { "content": "…" }\`, no targets | 3–4 |
 
 Units and ranges go in \`"fieldConfig": { "defaults": { "unit": "…", "min", "max", "decimals" } }\`. Units are Grafana's, e.g. "percent", "masskg", "lengthkm", "s", or "suffix: <text>" for anything else (\`"suffix: glasses"\`). Don't use trend, xychart or geomap panels.
+
+Colors: \`"color": { "mode": "fixed", "fixedColor": "green" }\` gives a series one color; put it in an override (\`"overrides": [ { "matcher": { "id": "byName", "options": "<series name>" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } } ] } ]\`) to color one series of several, e.g. the Win and Loss series of a groupBy "text" chart. \`"color": { "mode": "thresholds" }\` with \`"thresholds": { "mode": "absolute", "steps": [ { "value": null, "color": "red" }, { "value": 1, "color": "green" } ] }\` colors each value by the step it reaches: every bar of a barchart, and the number of a stat, gauge, bargauge or table cell. Timeseries lines take only their series color.
 
 To chart a value worked out from inputs saved together on one form, e.g. a ratio, query each input as its own target and add a \`calculateField\` transformation. Series are joined on time first, so the values of one save meet in one row:
 
@@ -71,6 +73,19 @@ To chart a value worked out from inputs saved together on one form, e.g. a ratio
 - \`"mode": "reduceRow"\` with \`"reduce": { "reducer": "sum" | "mean" | "min" | "max", "include": ["<metric>", …] }\` combines several inputs instead, e.g. a total of three scores.
 - Give both targets the same \`aggregate\` and \`bucket\`, or neither. A save missing either value has no result.
 - It doesn't work for fields inside an input-group (weight × reps per set): every item of a save shares one time. Chart what's recorded there instead, or add a field for the combined value, and say which you did in the sentence before the JSON.
+
+To keep only some saves, add a \`filterByValue\` transformation after it, e.g. the games won, where the margin is above 0, counted by a stat with calcs ["count"]:
+
+\`\`\`
+"transformations": [
+  { "id": "calculateField", "options": { "mode": "binary", "alias": "Margin", "replaceFields": true, "binary": { "left": "my-score", "operator": "-", "right": "their-score" } } },
+  { "id": "filterByValue", "options": { "type": "include", "match": "any", "filters": [ { "fieldName": "Margin", "config": { "id": "greater", "options": { "value": 0 } } } ] } } ]
+\`\`\`
+
+- Matcher ids: greater, greaterOrEqual, lower, lowerOrEqual, equal, notEqual (\`"options": { "value": … }\`), range (\`{ "from", "to" }\`), regex (\`{ "value": "<pattern>" }\`), isNull, isNotNull. \`"type": "exclude"\` drops the matching rows instead; \`"match": "all"\` needs every filter to match.
+- It filters what the targets returned, after any aggregate, so it counts saves (or buckets), not totals per day.
+
+Transformations are only calculateField, filterByValue, joinByField, filterFieldsByName, organize, convertFieldType and groupingToMatrix; others are ignored. When something can't be built from what's here, say so rather than guessing.
 
 `;
 

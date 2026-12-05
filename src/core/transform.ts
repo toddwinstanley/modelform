@@ -151,6 +151,20 @@ function calculate(frame: DataFrame, multiple: boolean, options: Record<string, 
   }
 }
 
+/** Grafana's value matchers for filterByValue, by id. A null value matches only isNull. */
+const VALUE_MATCHERS: Record<string, (v: unknown, o: Record<string, any>) => boolean> = {
+  greater: (v, o) => asNumber(v) != null && asNumber(v)! > Number(o.value),
+  greaterOrEqual: (v, o) => asNumber(v) != null && asNumber(v)! >= Number(o.value),
+  lower: (v, o) => asNumber(v) != null && asNumber(v)! < Number(o.value),
+  lowerOrEqual: (v, o) => asNumber(v) != null && asNumber(v)! <= Number(o.value),
+  equal: (v, o) => v != null && (v === o.value || (asNumber(v) != null && asNumber(v) === asNumber(o.value))),
+  notEqual: (v, o) => v != null && !VALUE_MATCHERS.equal(v, o),
+  isNull: (v) => v == null,
+  isNotNull: (v) => v != null,
+  range: (v, o) => asNumber(v) != null && asNumber(v)! >= Number(o.from) && asNumber(v)! <= Number(o.to),
+  regex: (v, o) => v != null && !!toRegExp(String(o.value ?? ''))?.test(String(v)),
+};
+
 const TRANSFORMERS: Record<string, Transformer> = {
   // A field computed per row: from two fields, or a field and a number (binary), or across fields
   // (reduceRow). Several frames are joined on time first, as Grafana does, so the entries of one
@@ -236,6 +250,27 @@ const TRANSFORMERS: Record<string, Transformer> = {
         ],
       },
     ];
+  },
+  // Keeps (type "include", the default) or drops ("exclude") the rows whose values match the filters: all of
+  // them with match "all", else any (the default), as Grafana's filterByValue does. A filter on a field a frame
+  // doesn't have never matches; an unknown matcher id leaves the frames as they are.
+  filterByValue: (frames, { filters = [], type = 'include', match = 'any' }) => {
+    const list = filters as { fieldName?: string; config?: { id?: string; options?: Record<string, any> } }[];
+    if (!list.length || list.some((f) => !VALUE_MATCHERS[f.config?.id ?? ''])) return frames;
+    return frames.map((frame) => {
+      const multiple = frames.length > 1;
+      const tests = list.map((f) => {
+        const field = frame.fields.find((x) => x.name === f.fieldName || fieldDisplayName(x, frame, multiple) === f.fieldName);
+        const test = VALUE_MATCHERS[f.config!.id!];
+        return (i: number) => !!field && test(field.values[i], f.config?.options ?? {});
+      });
+      const rows = frame.fields[0]?.values.length ?? 0;
+      const keep = Array.from({ length: rows }, (_, i) => {
+        const hit = match === 'all' ? tests.every((t) => t(i)) : tests.some((t) => t(i));
+        return type === 'exclude' ? !hit : hit;
+      });
+      return { ...frame, fields: frame.fields.map((f) => ({ ...f, values: f.values.filter((_, i) => keep[i]) })) };
+    });
   },
   filterFieldsByName: (frames, { include, exclude }) => {
     const inc = nameMatcher(include);

@@ -274,3 +274,13 @@ export function yDomain(series: StyledSeries[], includeZero: boolean): [number, 
 export function barFraction(axis: Pick<BarAxis, 'top' | 'bottom'>, v: number): number {
   return Math.min(1, Math.max(0, (v - axis.bottom) / (axis.top - axis.bottom || 1)));
 }
+
+/**
+ * One bar's color: with `color.mode: "thresholds"`, the threshold step its value falls in (green above 0, red below),
+ * as Grafana's bar chart colors bars; otherwise its series color.
+ */
+export function barColor(value: number | null, config: FieldConfig, seriesColor: string): string {
+  if (config.color?.mode !== 'thresholds' || value == null) return seriesColor;
+  const step = thresholdStep(value, config);
+  return step ? resolveColor(step.color, seriesColor) : seriesColor;
+}
