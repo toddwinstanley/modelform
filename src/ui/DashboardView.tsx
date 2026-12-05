@@ -15,6 +15,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isInputGroup, isInputPanel, type InputPanel } from '../core/inputs';
@@ -26,6 +27,7 @@ import { useDashboard, usePanelData, usePanelLinks } from './context';
 import { LinkIcon } from './links';
 import { RenderBoundary } from './RenderBoundary';
 import { InputFormContext } from './inputs/formContext';
+import { RevealContext } from './inputs/formFields';
 import { InputGroupBody } from './inputs/InputGroup';
 import { InputPanelBody } from './inputs/InputPanels';
 import { panelComponent } from './panels/registry';
@@ -74,6 +76,7 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable }: Da
   const scroll = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
   useRevealFocusedInput(scroll, scrollY);
+  const reveal = useCallback((target: ViewInstance) => revealIn(scroll.current, scrollY.current, target), []);
 
   return (
     <View style={[styles.fill, { backgroundColor: theme.background }]} onLayout={onLayout}>
@@ -95,41 +98,43 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable }: Da
           refreshControl={canRefresh ? <RefreshControl refreshing={false} onRefresh={refresh} /> : undefined}
         >
           {header}
-          {sections.map((section) => {
-            const collapsed = toggled[section.key] ?? section.collapsed;
-            return (
-              <View key={section.key} style={styles.section} onLayout={(e) => onSectionLayout(section.key, e)}>
-                {section.row && (
-                  <Pressable
-                    onPress={() => setToggled((t) => ({ ...t, [section.key]: !collapsed }))}
-                    style={styles.rowHeader}
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: !collapsed }}
-                  >
-                    <Text style={[styles.chevron, { color: theme.textMuted }]}>{collapsed ? '▸' : '▾'}</Text>
-                    <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={2} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
-                      {interpolate(section.row.title ?? '', { values: variables, info: variableInfo, scoped: section.row.scopedVars, timezone: dashboard.timezone })}
-                    </Text>
-                  </Pressable>
-                )}
-                {!collapsed && layoutMode === 'grid' && (
-                  <GridSection grid={section.grid} width={contentW} maxPanelH={maxPanelH} deferred={!seen.has(section.key)} />
-                )}
-                {!collapsed &&
-                  layoutMode === 'phone' &&
-                  section.rows.map((row, ri) => (
-                    <View key={ri} style={styles.row}>
-                      {row.cells.map((cell) => {
-                        const w = (contentW + GAP) * (cell.span / GRID_COLUMNS) - GAP;
-                        return (
-                          <PanelCard key={cell.key} panel={cell.panel} width={w} height={Math.min(gridUnitsToPx(row.h), maxPanelH)} deferred={!seen.has(section.key)} grow />
-                        );
-                      })}
-                    </View>
-                  ))}
-              </View>
-            );
-          })}
+          <RevealContext.Provider value={reveal}>
+            {sections.map((section) => {
+              const collapsed = toggled[section.key] ?? section.collapsed;
+              return (
+                <View key={section.key} style={styles.section} onLayout={(e) => onSectionLayout(section.key, e)}>
+                  {section.row && (
+                    <Pressable
+                      onPress={() => setToggled((t) => ({ ...t, [section.key]: !collapsed }))}
+                      style={styles.rowHeader}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: !collapsed }}
+                    >
+                      <Text style={[styles.chevron, { color: theme.textMuted }]}>{collapsed ? '▸' : '▾'}</Text>
+                      <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={2} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
+                        {interpolate(section.row.title ?? '', { values: variables, info: variableInfo, scoped: section.row.scopedVars, timezone: dashboard.timezone })}
+                      </Text>
+                    </Pressable>
+                  )}
+                  {!collapsed && layoutMode === 'grid' && (
+                    <GridSection grid={section.grid} width={contentW} maxPanelH={maxPanelH} deferred={!seen.has(section.key)} />
+                  )}
+                  {!collapsed &&
+                    layoutMode === 'phone' &&
+                    section.rows.map((row, ri) => (
+                      <View key={ri} style={styles.row}>
+                        {row.cells.map((cell) => {
+                          const w = (contentW + GAP) * (cell.span / GRID_COLUMNS) - GAP;
+                          return (
+                            <PanelCard key={cell.key} panel={cell.panel} width={w} height={Math.min(gridUnitsToPx(row.h), maxPanelH)} deferred={!seen.has(section.key)} grow />
+                          );
+                        })}
+                      </View>
+                    ))}
+                </View>
+              );
+            })}
+          </RevealContext.Provider>
         </ScrollView>
       )}
       {footer}
@@ -139,6 +144,19 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable }: Da
 
 /** Space left below a revealed field, so its edge isn't flush with the keyboard or the form's footer. */
 const REVEAL_MARGIN = 16;
+
+/** Scrolls `view` so `target` is fully in sight, or its top is when it's taller than the view. */
+function revealIn(view: ScrollViewInstance | null, scrollY: number, target: ViewInstance) {
+  if (!view) return;
+  view.measureInWindow((_vx, viewTop, _vw, viewH) => {
+    target.measureInWindow((_tx, top, _tw, h) => {
+      const above = viewTop + REVEAL_MARGIN - top;
+      const below = top + h + REVEAL_MARGIN - (viewTop + viewH);
+      const by = above > 0 ? -above : below > 0 ? Math.min(below, -above) : 0;
+      if (by) view.scrollTo({ y: Math.max(0, scrollY + by), animated: true });
+    });
+  });
+}
 
 /**
  * iOS doesn't scroll a focused field into view. Once the keyboard is up and the screen has made room for it, a field

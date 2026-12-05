@@ -32,6 +32,7 @@ import { webSpeechRecognizer, type SpeechRecognizer } from '../speech';
 import { useDashTheme } from '../theme';
 import { MicButton } from './Dictation';
 import { groupKey, InputFormContext, type FormGroup, type InputFormState } from './formContext';
+import { FormFieldsContext, useFormFieldOrder } from './formFields';
 import { useVoiceFill } from './VoiceFill';
 
 export interface InputFormProps {
@@ -297,80 +298,97 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
   }, [panels, edits, state, offsetMs, store, onSaved, header, timestamp, beforeSave, editing, recordedGroups, itemsOf]);
 
   const keyboardShown = useKeyboardShown();
+  const fieldOrder = useFormFieldOrder();
+  const typing = keyboardShown && !voice.listening;
+  // While typing in any field but the last, the footer's main button goes on to the next field in place of Save.
+  const showNext = typing && fieldOrder.current && !fieldOrder.atLast;
   useEffect(() => {
     if (keyboardShown) setStatus((s) => (s !== null && s === voiceFailure.current ? null : s));
   }, [keyboardShown]);
 
   return (
     <InputFormContext.Provider value={state}>
-      <DashboardProvider dashboard={dashboard}>
-        <DashboardView
-          header={header !== undefined ? header : <TimestampPicker offsetMs={offsetMs} onChange={setOffsetMs} />}
-          footer={
-            <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
-              {/* Number pads have no return key, and on a small phone the keyboard covers the tab bar: while it's up, the
-                  footer's first button closes it. Voice fill comes back once it's down. */}
-              {keyboardShown && !voice.listening ? (
-                <Pressable onPress={() => Keyboard.dismiss()} style={styles.secondary} accessibilityRole="button" accessibilityLabel="Done, close the keyboard" hitSlop={6}>
-                  <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: theme.accent, fontWeight: '600' }}>Done</Text>
-                </Pressable>
-              ) : (
-                voice.available && <MicButton dictation={voice} label="Fill the form by voice" size={36} />
-              )}
-              <Text
-                style={[styles.status, { color: status?.startsWith('Can’t') || status?.startsWith('Couldn’t') ? theme.danger : theme.textSecondary }]}
-                maxFontSizeMultiplier={CONTROL_TEXT_MAX}
-                numberOfLines={2}
-                accessibilityLiveRegion="polite"
-              >
-                {voice.listening
-                  ? voice.heard
-                    ? `“${voice.heard}”`
-                    : 'Listening… say each field’s name and its value, then tap to stop'
-                  : voice.filling
-                    ? 'Filling…'
-                    : (status ?? (dirty ? `${dirty} unsaved ${dirty === 1 ? 'change' : 'changes'}` : 'Nothing to save'))}
-              </Text>
-              {beforeFill && (
-                <Pressable
-                  onPress={() => {
-                    setEdits(beforeFill);
-                    clearFill();
-                    setStatus(null);
-                  }}
-                  style={styles.secondary}
-                  accessibilityRole="button"
+      <FormFieldsContext.Provider value={fieldOrder}>
+        <DashboardProvider dashboard={dashboard}>
+          <DashboardView
+            header={header !== undefined ? header : <TimestampPicker offsetMs={offsetMs} onChange={setOffsetMs} />}
+            footer={
+              <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
+                {/* Number pads have no return key, and on a small phone the keyboard covers the tab bar: while it's up, the
+                    footer's first button closes it. Voice fill comes back once it's down. */}
+                {typing ? (
+                  <Pressable onPress={() => Keyboard.dismiss()} style={styles.secondary} accessibilityRole="button" accessibilityLabel="Done, close the keyboard" hitSlop={6}>
+                    <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: theme.accent, fontWeight: '600' }}>Done</Text>
+                  </Pressable>
+                ) : (
+                  voice.available && <MicButton dictation={voice} label="Fill the form by voice" size={36} />
+                )}
+                <Text
+                  style={[styles.status, { color: status?.startsWith('Can’t') || status?.startsWith('Couldn’t') ? theme.danger : theme.textSecondary }]}
+                  maxFontSizeMultiplier={CONTROL_TEXT_MAX}
+                  numberOfLines={2}
+                  accessibilityLiveRegion="polite"
                 >
-                  <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: theme.textSecondary, fontWeight: '500' }}>Undo</Text>
-                </Pressable>
-              )}
-              {dirty > 0 && !beforeFill && (
-                <Pressable
-                  onPress={() => {
-                    setEdits({});
-                    setGroupEdits({});
-                    setChecked(false);
-                    clearFill();
-                    setStatus(null);
-                  }}
-                  style={styles.secondary}
-                  accessibilityRole="button"
-                >
-                  <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: theme.textSecondary, fontWeight: '500' }}>Discard</Text>
-                </Pressable>
-              )}
-              <Pressable
-                onPress={save}
-                disabled={!dirty}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.save, { backgroundColor: theme.accent, opacity: !dirty ? 0.4 : pressed ? 0.8 : 1 }]}
-              >
-                <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={styles.saveText}>Save</Text>
-              </Pressable>
-            </View>
-          }
-        />
-      </DashboardProvider>
+                  {voice.listening
+                    ? voice.heard
+                      ? `“${voice.heard}”`
+                      : 'Listening… say each field’s name and its value, then tap to stop'
+                    : voice.filling
+                      ? 'Filling…'
+                      : (status ?? (dirty ? `${dirty} unsaved ${dirty === 1 ? 'change' : 'changes'}` : 'Nothing to save'))}
+                </Text>
+                {beforeFill && (
+                  <Pressable
+                    onPress={() => {
+                      setEdits(beforeFill);
+                      clearFill();
+                      setStatus(null);
+                    }}
+                    style={styles.secondary}
+                    accessibilityRole="button"
+                  >
+                    <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: theme.textSecondary, fontWeight: '500' }}>Undo</Text>
+                  </Pressable>
+                )}
+                {dirty > 0 && !beforeFill && !typing && (
+                  <Pressable
+                    onPress={() => {
+                      setEdits({});
+                      setGroupEdits({});
+                      setChecked(false);
+                      clearFill();
+                      setStatus(null);
+                    }}
+                    style={styles.secondary}
+                    accessibilityRole="button"
+                  >
+                    <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: theme.textSecondary, fontWeight: '500' }}>Discard</Text>
+                  </Pressable>
+                )}
+                {showNext ? (
+                  <Pressable
+                    onPress={fieldOrder.next}
+                    accessibilityRole="button"
+                    accessibilityLabel="Next field"
+                    style={({ pressed }) => [styles.save, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
+                  >
+                    <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={styles.saveText}>Next</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={save}
+                    disabled={!dirty}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.save, { backgroundColor: theme.accent, opacity: !dirty ? 0.4 : pressed ? 0.8 : 1 }]}
+                  >
+                    <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={styles.saveText}>Save</Text>
+                  </Pressable>
+                )}
+              </View>
+            }
+          />
+        </DashboardProvider>
+      </FormFieldsContext.Provider>
     </InputFormContext.Provider>
   );
 }

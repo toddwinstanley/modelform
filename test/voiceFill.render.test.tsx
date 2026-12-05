@@ -152,16 +152,16 @@ describe('filling the whole form by voice', () => {
 
 describe('the footer while the keyboard is up', () => {
   // react-native-web's Keyboard never fires; capture the form's listeners and fire them by hand.
-  const listeners: Record<string, () => void> = {};
+  const listeners: Record<string, (() => void)[]> = {};
   const keyboard = async (event: 'keyboardDidShow' | 'keyboardDidHide') => {
-    await act(async () => listeners[event]?.());
+    await act(async () => listeners[event]?.forEach((cb) => cb()));
     await settle();
   };
   afterEach(() => vi.restoreAllMocks());
   const spyOnKeyboard = () =>
     vi.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, cb: () => void) => {
-      listeners[event] = cb;
-      return { remove: () => {} };
+      (listeners[event] ??= []).push(cb);
+      return { remove: () => (listeners[event] = listeners[event].filter((c) => c !== cb)) };
     }) as never);
 
   it('shows Done in place of voice fill, and drops a failed fill’s message', async () => {
