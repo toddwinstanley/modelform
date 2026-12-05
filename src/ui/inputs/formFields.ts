@@ -26,6 +26,8 @@ export interface FormFields {
   current: boolean;
   /** Whether the focused field is the form's last. */
   atLast: boolean;
+  /** Whether `field` is the form's last, known before it takes focus so its return key is right from the start. */
+  isLast(field: FormField): boolean;
 }
 
 export const FormFieldsContext = createContext<FormFields | null>(null);
@@ -53,31 +55,40 @@ async function inOrder(fields: Set<FormField>): Promise<FormField[]> {
 export function useFormFieldOrder(): FormFields {
   const fields = useRef(new Set<FormField>()).current;
   const focusedField = useRef<FormField | null>(null);
-  const [current, setCurrent] = useState(false);
-  const [atLast, setAtLast] = useState(false);
+  const [focus, setFocus] = useState<FormField | null>(null);
+  // The last field in screen order, kept up to date as fields come and go and whenever one takes focus.
+  const [last, setLast] = useState<FormField | null>(null);
 
-  const settle = useCallback(
-    async (field: FormField) => {
-      const order = await inOrder(fields);
-      if (focusedField.current !== field) return;
-      setCurrent(true);
-      setAtLast(order[order.length - 1] === field);
-    },
-    [fields],
-  );
-
-  useEffect(() => {
-    const sub = Keyboard.addListener('keyboardDidHide', () => {
-      focusedField.current = null;
-      setCurrent(false);
-    });
-    return () => sub.remove();
+  const remeasure = useCallback(async () => {
+    const order = await inOrder(fields);
+    setLast(order[order.length - 1] ?? null);
+  }, [fields]);
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const remeasureSoon = useCallback(() => {
+    if (pending.current) clearTimeout(pending.current);
+    pending.current = setTimeout(() => {
+      pending.current = null;
+      remeasure();
+    }, 50);
+  }, [remeasure]);
+  useEffect(() => () => {
+    if (pending.current) clearTimeout(pending.current);
   }, []);
+
+  const blur = useCallback(() => {
+    focusedField.current = null;
+    setFocus(null);
+  }, []);
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidHide', blur);
+    return () => sub.remove();
+  }, [blur]);
 
   const next = useCallback(async () => {
     const from = focusedField.current;
     if (!from) return;
     const order = await inOrder(fields);
+    setLast(order[order.length - 1] ?? null);
     const to = order[order.indexOf(from) + 1];
     if (!to) return;
     const input = to.input?.current;
@@ -88,8 +99,7 @@ export function useFormFieldOrder(): FormFields {
       return;
     }
     // A slider or choices takes no keyboard: close it, then show the field in the room it leaves.
-    focusedField.current = null;
-    setCurrent(false);
+    blur();
     let shown = false;
     const show = () => {
       if (shown) return;
@@ -100,28 +110,34 @@ export function useFormFieldOrder(): FormFields {
     const sub = Keyboard.addListener('keyboardDidHide', show);
     setTimeout(show, 500);
     Keyboard.dismiss();
-  }, [fields]);
+  }, [fields, blur]);
 
   // Stable, so fields don't register again each time the focus moves.
   const register = useCallback(
     (field: FormField) => {
       fields.add(field);
+      remeasureSoon();
       return () => {
         fields.delete(field);
-        if (focusedField.current === field) focusedField.current = null;
+        if (focusedField.current === field) blur();
+        remeasureSoon();
       };
     },
-    [fields],
+    [fields, remeasureSoon, blur],
   );
   const focused = useCallback(
     (field: FormField) => {
       focusedField.current = field;
-      settle(field);
+      setFocus(field);
+      remeasure();
     },
-    [settle],
+    [remeasure],
   );
 
-  return useMemo(() => ({ register, focused, next, current, atLast }), [register, focused, next, current, atLast]);
+  return useMemo(
+    () => ({ register, focused, next, current: focus !== null, atLast: focus !== null && focus === last, isLast: (field) => field === last }),
+    [register, focused, next, focus, last],
+  );
 }
 
 /**
@@ -144,7 +160,7 @@ export function useFormField(view: RefObject<ViewInstance | null>, input?: RefOb
   const register = fields?.register;
   useEffect(() => register?.(field), [register, field]);
 
-  const last = !fields || fields.atLast;
+  const last = !fields || fields.isLast(field);
   const onFocus = () => fields?.focused(field);
   // iOS number pads have no return key; given a return key type, iOS floats one over the pad, a second Next beside the
   // footer's. Leave it to the footer there.
