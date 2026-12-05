@@ -4,7 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { formatValue } from '../../core/format';
 import { frameLength } from '../../core/frame';
 import { contrastText, cellDisplay, initialSort, nextSort, sortedRows, tableColumns, tableFooter, type TableSort } from '../table';
-import { axisWidth, barAxes, barCategory, barFrames, barFraction, barLabelSlots, categoryLabels, reducedValues, tickDecimals, type BarAxis } from '../chart';
+import { axisWidth, barAxes, barCategory, barColor, barFrames, barFraction, barLabelSlots, categoryLabels, reducedValues, tickDecimals, type BarAxis } from '../chart';
 import { usePanelLinks } from '../context';
 import { useDashTheme } from '../theme';
 import { Legend, NoData, useLayout, type PanelProps } from './common';
@@ -213,7 +213,8 @@ export function BarChartPanel({ panel, frames, width }: PanelProps) {
     ? numeric.map((f) => ({ key: f.name, name: at(f)?.name ?? f.name, color: at(f)?.color ?? theme.accent, config: at(f)?.config ?? {}, values: f.values.map(num) }))
     : [{ key: 'reduced', name: '', color: theme.accent, config: values[0].config, values: values.map((v) => v.value) }];
   const labels = category ? categoryLabels(category) : values.map((v) => v.name);
-  const colorAt = (fi: number, i: number) => (category ? fields[fi].color : values[i].color);
+  const colorAt = (fi: number, i: number) =>
+    category ? barColor(fields[fi].values[i], fields[fi].config, fields[fi].color) : barColor(values[i].value, values[i].config, values[i].color);
 
   const axes = barAxes(
     fields.map((f) => f.config),
