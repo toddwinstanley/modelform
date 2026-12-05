@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { entriesSavedWith, formatClock, parseClockDigits, textSuggestions, type Entry, type InputPanel, type InputValue } from '../../core/inputs';
 import { unitFor } from '../../core/format';
 import { CONTROL_TEXT_MAX } from '../textScale';
@@ -9,6 +9,7 @@ import { useDashTheme } from '../theme';
 import { useLayout } from '../panels/common';
 import { DictationHint, MicButton, useDictation } from './Dictation';
 import { useInputForm } from './formContext';
+import { useFormField } from './formFields';
 
 interface InputProps {
   panel: InputPanel;
@@ -72,13 +73,18 @@ function NumberInput({ panel, value, onChange }: InputProps) {
     onChange(Number(clamp(base + dir * step).toFixed(decimalsOf(step))));
   };
   const dictation = useDictation(panel, value, onChange);
+  const view = useRef<ViewInstance>(null);
+  const input = useRef<TextInputInstance>(null);
+  const field = useFormField(view, input, keyboardType);
 
   return (
-    <View style={styles.dictated}>
+    <View ref={view} style={styles.dictated}>
       <View style={[styles.numberRow, compact && styles.numberRowCompact]} onLayout={onLayout}>
         <StepButton label="−" onPress={() => bump(-1)} compact={compact} />
         <View style={[styles.numberField, compact && styles.numberFieldCompact, { borderColor: theme.border }]}>
           <TextInput
+            ref={input}
+            {...field}
             maxFontSizeMultiplier={CONTROL_TEXT_MAX}
             value={text}
             onChangeText={(t) => {
@@ -120,11 +126,16 @@ function DurationInput({ panel, value, onChange }: InputProps) {
   const masked = digits ? maskClock(digits) : '';
   const invalid = !!digits && parseClockDigits(digits) == null;
   const dictation = useDictation(panel, value, onChange);
+  const view = useRef<ViewInstance>(null);
+  const input = useRef<TextInputInstance>(null);
+  const field = useFormField(view, input, 'number-pad');
 
   return (
-    <View style={styles.dictated}>
+    <View ref={view} style={styles.dictated}>
       <View style={[styles.numberField, { borderColor: invalid ? theme.danger : theme.border }]}>
         <TextInput
+          ref={input}
+          {...field}
           maxFontSizeMultiplier={CONTROL_TEXT_MAX}
           value={masked}
           onChangeText={(t) => {
@@ -203,8 +214,11 @@ function SliderInput({ panel, value, onChange }: InputProps) {
     onChange(next);
   };
 
+  const view = useRef<ViewInstance>(null);
+  useFormField(view);
+
   return (
-    <View style={[styles.sliderWrap, Platform.OS === 'android' && styles.sliderAndroid]}>
+    <View ref={view} style={[styles.sliderWrap, Platform.OS === 'android' && styles.sliderAndroid]}>
       <View style={styles.sliderLabels}>
         {!labels?.length && <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.minmax, { color: theme.textMuted }]}>{min}</Text>}
         <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.sliderValue, { color: theme.text }, !!labels?.length && styles.sliderValueCentered]}>{display}</Text>
@@ -270,9 +284,11 @@ function SelectInput({ panel, value, onChange }: InputProps) {
   const choices = (choicesFrom ? form.choices[choicesFrom] : panel.options.choices) ?? [];
   const selected = Array.isArray(value) ? value : value == null ? [] : [value as string | number];
   const dictation = useDictation(panel, value, onChange, choices);
+  const view = useRef<ViewInstance>(null);
+  useFormField(view);
   if (!choices.length && placeholder) return <Text style={{ color: theme.textMuted }}>{placeholder}</Text>;
   return (
-    <View style={styles.selectWrap}>
+    <View ref={view} style={styles.selectWrap}>
       <View style={styles.wrap}>
         {choices.map((c) => {
           const on = selected.includes(c.value);
@@ -298,8 +314,10 @@ function SelectInput({ panel, value, onChange }: InputProps) {
 
 function ToggleInput({ panel, value, onChange }: InputProps) {
   const theme = useDashTheme();
+  const view = useRef<ViewInstance>(null);
+  useFormField(view);
   return (
-    <View style={styles.toggleRow}>
+    <View ref={view} style={styles.toggleRow}>
       <Text style={{ color: theme.textSecondary, flex: 1 }}>{value == null ? 'Not set' : value ? 'Yes' : 'No'}</Text>
       <Switch value={!!value} onValueChange={(v) => onChange(v)} trackColor={{ true: theme.accent }} accessibilityLabel={panel.title} />
     </View>
@@ -314,8 +332,10 @@ function RatingInput({ panel, value, onChange }: InputProps) {
   const min = Math.round(panel.options.min ?? 1);
   const max = Math.round(panel.options.max ?? 5);
   const levels = Array.from({ length: Math.min(Math.max(0, max - min + 1), MAX_RATING_LEVELS) }, (_, i) => min + i);
+  const view = useRef<ViewInstance>(null);
+  useFormField(view);
   return (
-    <View style={styles.rating}>
+    <View ref={view} style={styles.rating}>
       {levels.map((n) => {
         const on = typeof value === 'number' && n <= value;
         return (
@@ -338,10 +358,15 @@ function RatingInput({ panel, value, onChange }: InputProps) {
 function FreeTextInput({ panel, value, onChange }: InputProps) {
   const theme = useDashTheme();
   const dictation = useDictation(panel, value, onChange);
+  const view = useRef<ViewInstance>(null);
+  const input = useRef<TextInputInstance>(null);
+  const field = useFormField(view, input);
   return (
-    <View style={styles.dictated}>
+    <View ref={view} style={styles.dictated}>
       <View style={styles.fill}>
         <TextInput
+          ref={input}
+          onFocus={field.onFocus}
           value={typeof value === 'string' ? value : ''}
           onChangeText={(t) => onChange(t || null)}
           placeholder={panel.options.placeholder ?? 'Type here'}
@@ -400,10 +425,16 @@ function SuggestTextInput({ panel, value, onChange }: InputProps) {
     onChange(v);
   });
 
+  const view = useRef<ViewInstance>(null);
+  const input = useRef<TextInputInstance>(null);
+  const field = useFormField(view, input);
+
   return (
-    <View style={styles.suggest}>
+    <View ref={view} style={styles.suggest}>
       <View style={styles.lineRow}>
         <TextInput
+          ref={input}
+          {...field}
           value={text}
           onChangeText={(t) => {
             setTyped(!!t);
@@ -415,7 +446,6 @@ function SuggestTextInput({ panel, value, onChange }: InputProps) {
           accessibilityLabel={panel.title}
           autoCorrect={false}
           autoCapitalize="words"
-          returnKeyType="done"
           selectTextOnFocus
         />
         <MicButton dictation={dictation} title={panel.title} />
