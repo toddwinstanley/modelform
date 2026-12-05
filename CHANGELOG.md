@@ -1,5 +1,11 @@
 # @modelform/react-native
 
+## 0.19.1
+
+### Patch Changes
+
+- f2c32f4: Authoring guide: input-counter only adds (no −), saves on each tap and shows today's total; for a score or anything that goes down, the guide now points to input-number.
+
 ## 0.19.0
 
 ### Minor Changes
