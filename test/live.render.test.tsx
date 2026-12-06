@@ -188,3 +188,10 @@ describe('live datasource', () => {
     await view.unmount();
   });
 });
+
+describe('centered stats', () => {
+  it('keeps justifyMode through validation', () => {
+    const board: Dashboard = { title: 'B', panels: [{ id: 1, type: 'stat', title: 'S', gridPos: { x: 0, y: 0, w: 12, h: 6 }, targets: [{ refId: 'A' }], options: { justifyMode: 'center' } }] };
+    expect(validateDashboard(board, 'b.json')).toEqual([]);
+  });
+});
