@@ -24,7 +24,7 @@ Forms hold input panels. Each records to a \`metric\` (lowercase words joined wi
 
 | type | what | options besides metric |
 |---|---|---|
-| input-number | a number typed or stepped with + and − | unit, step (1 by default: whole numbers only; give 0.1 for decimals, e.g. a weight), min, max, display: "score" (a big number with large − and + buttons, for keeping score; give it h: 5) with increments (one + button per amount, e.g. [1, 2, 3]) |
+| input-number | a number typed or stepped with + and − | unit, step (1 by default: whole numbers only; give 0.1 for decimals, e.g. a weight), min (give 0 for anything that's never negative: without a min the field may take a negative number, so on iPhones it shows a keyboard with a minus key instead of the number pad), max, display: "score" (a big number with large − and + buttons, for keeping score; give it h: 5) with increments (one + button per amount, e.g. [1, 2, 3]) |
 | input-slider | a value dragged along a range | min, max, step, unit, labels (text spread along the track) |
 | input-select | one of a set of choices | choices: [{ "label", "value" }], multi (allow several) |
 | input-toggle | yes or no (records 1 or 0) | |
