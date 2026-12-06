@@ -5,7 +5,7 @@ export { DashboardProvider, useDashboard, usePanelData, type DashboardProviderPr
 export { DashboardView, PanelCard, type DashboardViewProps } from './ui/DashboardView';
 export { RenderBoundary } from './ui/RenderBoundary';
 export { DashboardToolbar, Chip } from './ui/Toolbar';
-export { InputForm, type InputFormProps } from './ui/inputs/InputForm';
+export { formSaveLabel, InputForm, type FormDraft, type InputFormProps } from './ui/inputs/InputForm';
 export { webSpeechRecognizer, type DictationOptions, type DictationSession, type SpeechRecognizer } from './ui/speech';
 export { Calendar } from './ui/TimeRangeSheet';
 export { groupKey, InputFormContext, useInputForm, type FormGroup, type InputFormState } from './ui/inputs/formContext';

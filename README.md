@@ -109,6 +109,27 @@ metric, and entries of one item share `save` and `item`:
 For anything beyond a demo, implement `EntryStore` over your own storage, such as SQLite. Keep each entry's `save` and
 `item` so groups can be read back.
 
+### Live forms and scoreboards
+
+A form with `"live": true` reports its draft (what it shows before Save) as it's filled in, so another screen can
+show it live, such as a scoreboard while the score is kept on a phone. `"saveLabel"` names the Save button, and
+`input-number` with `"display": "score"` gives big − and + buttons (`"increments": [1, 2, 3]` for one + per amount):
+
+```tsx
+<InputForm dashboard={game} store={store} draft={kept} onDraftChange={(draft, ended) => send(draft, ended)} />
+```
+
+How the draft travels between devices is up to the app. Dashboards read it through the `modelform-live` datasource
+(targets `{ "form": "game", "metric": "home-score" }`), given a `LiveDraftSource`:
+
+```tsx
+const drafts = new MemoryLiveDrafts(); // or your own LiveDraftSource, fed from a server
+const live = new LiveDataSource(drafts);
+const resolve = (ref) => (isLiveDatasource(ref) ? live : local);
+```
+
+Panels reading a datasource with `subscribe` query again whenever it tells of a change.
+
 ### Dictation
 
 Number, duration, text and choice inputs show a microphone button when the form has a speech recognizer. What's said

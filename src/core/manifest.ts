@@ -241,6 +241,8 @@ function dashboardErrors(json: unknown, file: string): ConfigIssue[] {
     return issues;
   }
   if (typeof json.title !== 'string') error('title', 'must be a string');
+  // A live form's draft leaves the device, which a kept-on-device form promises never happens.
+  if (json.live === true && json.localOnly === true) error('live', 'can’t be on with localOnly: a form that keeps its entries on the device can’t share its draft');
   if (!Array.isArray(json.panels)) error('panels', 'must be an array');
   else
     json.panels.forEach((p, i) => {

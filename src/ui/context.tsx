@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { DataSourceResolver } from '../core/datasource';
 import type { DataFrame } from '../core/frame';
-import { queryPanel } from '../core/datasource';
+import { panelSubscriptions, queryPanel } from '../core/datasource';
 import { resolveLinks, type LinkData, type ResolvedLink } from '../core/links';
 import type { Dashboard, DataLink, Panel } from '../core/schema';
 import { parseDuration, parseRange, type TimeRange } from '../core/time';
@@ -260,6 +260,16 @@ export function usePanelData(panel: Panel, widthPx: number, enabled = true): Pan
   );
   // Keyed to the request it answers, so the previous frames stay up while the next query loads.
   const [result, setResult] = useState<{ request: object; frames: DataFrame[]; error?: string } | null>(null);
+  // Bumped when a datasource the panel reads tells of a change (live drafts), to query again.
+  const [changes, setChanges] = useState(0);
+
+  useEffect(() => {
+    if (!enabled || !request) return;
+    const sources = panelSubscriptions(request.panel, request.options.resolve);
+    if (!sources.length) return;
+    const unsubscribe = sources.map((ds) => ds.subscribe!(() => setChanges((n) => n + 1)));
+    return () => unsubscribe.forEach((u) => u());
+  }, [enabled, request]);
 
   useEffect(() => {
     if (!enabled || !request || !variablesReady) return;
@@ -268,7 +278,7 @@ export function usePanelData(panel: Panel, widthPx: number, enabled = true): Pan
       .then((frames) => !controller.signal.aborted && setResult({ request, frames }))
       .catch((e) => !controller.signal.aborted && setResult({ request, frames: [], error: String(e?.message ?? e) }));
     return () => controller.abort();
-  }, [enabled, request, variablesReady]);
+  }, [enabled, request, variablesReady, changes]);
 
   if (!enabled) return IDLE;
   if (!request) return NO_DATASOURCE;
