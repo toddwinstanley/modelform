@@ -23,7 +23,7 @@ export function InputPanelBody({ panel }: { panel: InputPanel }) {
   const props: InputProps = { panel, value: form.value(metric), onChange: (v) => form.setValue(metric, v) };
   switch (panel.type) {
     case 'input-number':
-      return <NumberInput {...props} />;
+      return panel.options.display === 'score' ? <ScoreInput {...props} /> : <NumberInput {...props} />;
     case 'input-slider':
       return <SliderInput {...props} />;
     case 'input-select':
@@ -468,6 +468,68 @@ function SuggestTextInput({ panel, value, onChange }: InputProps) {
 }
 
 /** Records immediately on each tap and shows today's total. */
+/** A score: the value large, a − button, and a + button per increment. Held in the form until Save. */
+function ScoreInput({ panel, value, onChange }: InputProps) {
+  const theme = useDashTheme();
+  const { step = 1, min, max, unit } = panel.options;
+  const increments = panel.options.increments?.filter((n) => typeof n === 'number' && n > 0).slice(0, 4) ?? [];
+  const ups = increments.length ? increments : [step];
+  const current = typeof value === 'number' ? value : null;
+  const shown = current ?? (min ?? 0);
+  const places = Math.max(decimalsOf(step), ...ups.map(decimalsOf));
+  const by = (n: number) => {
+    let next = Number((shown + n).toFixed(places));
+    if (typeof min === 'number') next = Math.max(min, next);
+    if (typeof max === 'number') next = Math.min(max, next);
+    if (next !== current) onChange(next);
+  };
+  const view = useRef<ViewInstance>(null);
+  useFormField(view);
+  return (
+    <View
+      ref={view}
+      style={styles.score}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={panel.title}
+      accessibilityValue={{ text: `${shown}${unit ? ` ${unitFor(shown, unit)}` : ''}` }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => by(e.nativeEvent.actionName === 'increment' ? ups[0] : -step)}
+    >
+      <Pressable
+        onPress={() => by(-step)}
+        disabled={typeof min === 'number' && shown <= min}
+        accessibilityRole="button"
+        accessibilityLabel={`Take away ${step}`}
+        hitSlop={4}
+        style={({ pressed }) => [styles.scoreMinus, { borderColor: theme.border, backgroundColor: pressed ? theme.grid : theme.surface }]}
+      >
+        <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.scoreMinusText, { color: theme.text }]}>−</Text>
+      </Pressable>
+      <Text
+        maxFontSizeMultiplier={CONTROL_TEXT_MAX}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={[styles.scoreValue, { color: current == null ? theme.textMuted : theme.text }]}
+      >
+        {shown}
+      </Text>
+      {ups.map((n) => (
+        <Pressable
+          key={n}
+          onPress={() => by(n)}
+          accessibilityRole="button"
+          accessibilityLabel={`Add ${n}`}
+          hitSlop={4}
+          style={({ pressed }) => [styles.scorePlus, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
+        >
+          <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={styles.counterBtnText}>+{n}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 function CounterInput({ panel }: { panel: InputPanel }) {
   const theme = useDashTheme();
   const { store } = useInputForm();
@@ -553,4 +615,9 @@ const styles = StyleSheet.create({
   counterValue: { fontSize: 28, fontWeight: '600', fontVariant: ['tabular-nums'] },
   counterBtn: { paddingHorizontal: 20, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   counterBtnText: { color: '#fff', fontSize: 18, fontWeight: '700' },
+  score: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  scoreMinus: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  scoreMinusText: { fontSize: 26, fontWeight: '600' },
+  scoreValue: { flex: 1, minWidth: 0, fontSize: 44, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'center' },
+  scorePlus: { minWidth: 60, height: 60, paddingHorizontal: 14, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
 });

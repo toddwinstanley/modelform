@@ -3,9 +3,10 @@
  * Unknown keys are tolerated and ignored, so dashboards exported from Grafana
  * load as-is. See https://grafana.com/docs/grafana/latest/dashboards/build-dashboards/view-dashboard-json-model/
  *
- * modelform adds four extensions, all of which Grafana ignores:
+ * modelform adds these extensions, all of which Grafana ignores:
  *  - `kind` to say whether the document is a form or a dashboard
  *  - `localOnly` to keep a form's entries on the device that records them
+ *  - `live` to share a form's unsaved values while it's filled in, and `saveLabel` to name its Save button
  *  - `panel.mobile` to tune phone layout per panel
  *  - `input-*` panel types for data entry forms (see inputs.ts)
  */
@@ -23,6 +24,14 @@ export interface Dashboard {
    * entries (to an account, other devices, a server) must leave these out. Off by default.
    */
   localOnly?: boolean;
+  /**
+   * Forms: share what the form shows before Save (its draft) while it's filled in, so dashboards
+   * elsewhere can show it live through the `modelform-live` datasource, e.g. a game's score on a
+   * scoreboard. Save records entries as usual and ends the draft. Can't be used with `localOnly`.
+   */
+  live?: boolean;
+  /** Forms: the Save button's text, e.g. "Game over". Short (at most 20 characters). */
+  saveLabel?: string;
   uid?: string;
   title: string;
   description?: string;

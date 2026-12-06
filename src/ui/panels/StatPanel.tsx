@@ -30,7 +30,11 @@ function StatTile({ v, showName, panel }: { v: ReducedValue; showName: boolean; 
   const [size, onLayout] = useLayout();
   const colorMode = panel.options?.colorMode ?? 'value';
   const graph = (panel.options?.graphMode ?? 'area') === 'area' && v.sparkline.filter((x) => x != null).length > 1;
-  const fontSize = Math.max(18, Math.min(56, size.height * (graph ? 0.4 : 0.5), size.width / 4.5));
+  // justifyMode "center" (a scoreboard, say): centered, and as large as the tile allows for the text it shows.
+  const center = panel.options?.justifyMode === 'center';
+  const fontSize = center
+    ? Math.max(18, Math.min(size.height * (graph ? 0.4 : 0.6), (size.width - 24) / (0.62 * Math.max(v.text.length, 2))))
+    : Math.max(18, Math.min(56, size.height * (graph ? 0.4 : 0.5), size.width / 4.5));
   const { resolve, openLinks } = usePanelLinks(panel);
   const hasLinks = !!v.config.links?.length;
 
@@ -44,6 +48,7 @@ function StatTile({ v, showName, panel }: { v: ReducedValue; showName: boolean; 
         styles.tile,
         // With a sparkline, the number sits in the top half so the line runs beneath it.
         graph && { justifyContent: 'flex-start', paddingTop: 4 },
+        center && styles.centered,
         colorMode === 'background' && { backgroundColor: withAlpha(v.stateColor, 0.14) },
         pressed && { opacity: 0.7 },
       ]}
@@ -55,7 +60,7 @@ function StatTile({ v, showName, panel }: { v: ReducedValue; showName: boolean; 
           {v.name}
         </Text>
       )}
-      <Text style={[styles.value, { color: theme.text, fontSize }]} numberOfLines={1} adjustsFontSizeToFit>
+      <Text style={[styles.value, { color: theme.text, fontSize }, center && styles.centerText]} numberOfLines={1} adjustsFontSizeToFit>
         {v.text}
       </Text>
     </Pressable>
@@ -93,5 +98,7 @@ const styles = StyleSheet.create({
   accent: { position: 'absolute', left: 0, top: 6, bottom: 6, width: 3, borderRadius: 2 },
   name: { fontSize: 12, marginBottom: 2 },
   value: { fontWeight: '600', fontVariant: ['tabular-nums'] },
+  centered: { alignItems: 'center', paddingLeft: 0 },
+  centerText: { textAlign: 'center' },
   spark: { position: 'absolute', bottom: 0, left: 0 },
 });

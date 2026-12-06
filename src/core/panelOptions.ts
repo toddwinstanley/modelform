@@ -192,6 +192,7 @@ const BY_TYPE: Record<string, PanelOption[]> = {
     CALC,
     { path: 'options.colorMode', label: 'Color mode', category: 'Value', default: 'value', control: { kind: 'select', choices: choices('value', 'background', 'none') } },
     { path: 'options.graphMode', label: 'Graph', category: 'Value', help: 'A sparkline behind the value.', default: 'area', control: { kind: 'select', choices: choices('area', 'none') } },
+    { path: 'options.justifyMode', label: 'Alignment', category: 'Value', help: 'Center: centered and as large as the panel allows, e.g. for a scoreboard.', default: 'auto', control: { kind: 'select', choices: choices('auto', 'center') } },
     { path: 'options.orientation', label: 'Orientation', category: 'Value', help: 'How several values are laid out.', default: 'auto', control: { kind: 'select', choices: choices('auto', 'horizontal', 'vertical') } },
     ...STANDARD,
     MAPPINGS,

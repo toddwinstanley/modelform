@@ -62,6 +62,13 @@ export interface InputOptions {
   multi?: boolean;
   /** input-counter only: the amount each tap records (default 1). */
   increment?: number;
+  /**
+   * input-number only: "score" shows the value large, with large − and + buttons, for keeping
+   * score. The value is held in the form until Save, like any number.
+   */
+  display?: 'score';
+  /** input-number with `display: "score"`: one + button per amount, e.g. [1, 2, 3]. Default [step]. */
+  increments?: number[];
   /** input-text only: a single-line field that suggests values recorded earlier, matching what's typed. */
   suggest?: boolean;
   /**
@@ -74,7 +81,7 @@ export interface InputOptions {
 
 /** The options each input type reads, for editors to offer. */
 export const INPUT_OPTION_KEYS: Record<InputType, (keyof InputOptions)[]> = {
-  'input-number': ['metric', 'unit', 'step', 'min', 'max', 'required', 'default', 'record'],
+  'input-number': ['metric', 'unit', 'step', 'min', 'max', 'display', 'increments', 'required', 'default', 'record'],
   'input-slider': ['metric', 'min', 'max', 'step', 'unit', 'labels', 'required', 'default', 'record'],
   'input-select': ['metric', 'choices', 'choicesFrom', 'multi', 'placeholder', 'required', 'default', 'record'],
   'input-toggle': ['metric', 'default', 'record'],

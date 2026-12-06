@@ -74,6 +74,31 @@ export interface InputFormProps {
    * turns it off. Needs `speech` too.
    */
   filler?: FormFiller | null;
+  /**
+   * Edits to start from, keyed by metric: a draft kept from before (see onDraftChange), e.g. a game
+   * in progress when the app was closed. Read once, when the form mounts.
+   */
+  draft?: Record<string, InputValue>;
+  /**
+   * Called as the form's draft changes, for forms that share it (`"live": true`) or keep it: every
+   * input's current value (defaults included) and just the edits. Called with null when the draft
+   * ends: `ended` says whether it was saved or discarded. input-group items aren't in the draft.
+   */
+  onDraftChange?(draft: FormDraft | null, ended?: 'saved' | 'discarded'): void;
+}
+
+/** What a form shows before Save. See InputFormProps.onDraftChange. */
+export interface FormDraft {
+  /** Every plain input's value as shown, defaults included; null where empty. */
+  values: Record<string, InputValue>;
+  /** Only the inputs that were changed. */
+  edits: Record<string, InputValue>;
+}
+
+/** The form's own text for its Save button, if it has usable text. */
+export function formSaveLabel(dashboard: Dashboard): string | undefined {
+  const label = typeof dashboard.saveLabel === 'string' ? dashboard.saveLabel.trim() : '';
+  return label ? label.slice(0, 20) : undefined;
 }
 
 const NO_CHOICES: Record<string, InputChoice[]> = {};
@@ -137,14 +162,34 @@ let nextItemKey = 1;
  * staged until Save, then recorded together at the chosen timestamp, along with any
  * `record: "always"` inputs. Counters record immediately on tap.
  */
-export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, header, timestamp, defaults: given = NO_DEFAULTS, beforeSave, editing, speech: givenSpeech, speechLang, filler = ruleFiller }: InputFormProps) {
+export function InputForm({
+  dashboard,
+  store,
+  onSaved,
+  choices = NO_CHOICES,
+  header,
+  timestamp,
+  defaults: given = NO_DEFAULTS,
+  beforeSave,
+  editing,
+  speech: givenSpeech,
+  speechLang,
+  filler = ruleFiller,
+  draft,
+  onDraftChange,
+}: InputFormProps) {
   const speech = givenSpeech === undefined ? defaultSpeech() : givenSpeech;
   const theme = useDashTheme();
   const panels = useMemo(() => plainInputPanels(dashboard), [dashboard]);
+  const saveLabel = formSaveLabel(dashboard);
   const groups = useMemo(() => inputGroups(dashboard), [dashboard]);
   const saved = useMemo(() => (editing ? savedValues(panels, editing) : NO_DEFAULTS), [panels, editing]);
   const [defaults, setDefaults] = useState<Record<string, InputValue>>({});
-  const [edits, setEdits] = useState<Record<string, InputValue>>({});
+  const [edits, setEdits] = useState<Record<string, InputValue>>(() => {
+    if (!draft || editing) return {};
+    const metrics = new Set(panels.map((p) => p.options.metric));
+    return Object.fromEntries(Object.entries(draft).filter(([m]) => metrics.has(m)));
+  });
   // Items each group's latest Save had, for `start: "last"` and fields' "last" defaults.
   const [last, setLast] = useState<Record<string, GroupItem[]>>({});
   // Groups the user has changed, keyed by groupKey. Untouched groups show their base items.
@@ -223,6 +268,31 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
     };
   }, [edits, saved, defaults, given, store, choices, speech, speechLang, panels, checked, itemsOf, last, groupEdits, base, filled]);
 
+  // The draft, for onDraftChange: sent when what the form shows changes while it has edits, and null once they're gone.
+  const draftChange = useRef(onDraftChange);
+  useEffect(() => {
+    draftChange.current = onDraftChange;
+  }, [onDraftChange]);
+  const endReason = useRef<'saved' | 'discarded' | null>(null);
+  const sentDraft = useRef<string | null>(null);
+  useEffect(() => {
+    const notify = draftChange.current;
+    if (!notify || editing) return;
+    if (!Object.keys(edits).length) {
+      const reason = endReason.current ?? 'discarded';
+      endReason.current = null;
+      if (sentDraft.current === null) return;
+      sentDraft.current = null;
+      notify(null, reason);
+      return;
+    }
+    const next: FormDraft = { values: Object.fromEntries(panels.map((p) => [p.options.metric, state.value(p.options.metric)])), edits };
+    const text = JSON.stringify(next);
+    if (text === sentDraft.current) return;
+    sentDraft.current = text;
+    notify(next);
+  }, [edits, state, panels, editing]);
+
   const clearFill = () => {
     setFilled({});
     setBeforeFill(null);
@@ -288,14 +358,16 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
     const extra = beforeSave ? await beforeSave(ts) : [];
     if (!extra) return;
     const added = editing ? await replace(store, editing.map((e) => e.id), [...entries, ...extra]) : await store.add([...entries, ...extra]);
+    endReason.current = 'saved';
     setEdits({});
     setGroupEdits({});
     setChecked(false);
     clearFill();
     setOffsetMs(0);
-    setStatus(`Saved ${added.length} ${added.length === 1 ? 'value' : 'values'}`);
+    const savedText = `Saved ${added.length} ${added.length === 1 ? 'value' : 'values'}`;
+    setStatus(saveLabel ? `${saveLabel}: ${savedText.charAt(0).toLowerCase()}${savedText.slice(1)}` : savedText);
     onSaved?.(added.length, added);
-  }, [panels, edits, state, offsetMs, store, onSaved, header, timestamp, beforeSave, editing, recordedGroups, itemsOf]);
+  }, [panels, edits, state, offsetMs, store, onSaved, header, timestamp, beforeSave, editing, recordedGroups, itemsOf, saveLabel]);
 
   const keyboardShown = useKeyboardShown();
   const fieldOrder = useFormFieldOrder();
@@ -353,6 +425,7 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
                 {dirty > 0 && !beforeFill && !typing && (
                   <Pressable
                     onPress={() => {
+                      endReason.current = 'discarded';
                       setEdits({});
                       setGroupEdits({});
                       setChecked(false);
@@ -381,7 +454,9 @@ export function InputForm({ dashboard, store, onSaved, choices = NO_CHOICES, hea
                     accessibilityRole="button"
                     style={({ pressed }) => [styles.save, { backgroundColor: theme.accent, opacity: !dirty ? 0.4 : pressed ? 0.8 : 1 }]}
                   >
-                    <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={styles.saveText}>Save</Text>
+                    <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={styles.saveText} numberOfLines={1}>
+                      {saveLabel ?? 'Save'}
+                    </Text>
                   </Pressable>
                 )}
               </View>

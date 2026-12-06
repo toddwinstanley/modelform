@@ -14,6 +14,7 @@ export * from './inputs';
 export * from './speech';
 export * from './formFill';
 export * from './ruleFill';
+export * from './live';
 export * from './local';
 export * from './gazetteer';
 export * from './links';
