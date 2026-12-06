@@ -1,5 +1,11 @@
 # @modelform/react-native
 
+## 0.21.1
+
+### Patch Changes
+
+- 65abe46: The authoring guide tells assistants to give `input-number` fields that are never negative `min: 0`, so they show the number pad on iPhones rather than a keyboard with a minus key.
+
 ## 0.21.0
 
 ### Minor Changes
