@@ -1,4 +1,4 @@
-import { fieldDisplayName, numberFields, toMillis, toSeries, toXYSeries, uniqueNames, type DataFrame, type Field, type Series } from '../core/frame';
+import { fieldDisplayName, toMillis, toSeries, toXYSeries, uniqueNames, type DataFrame, type Field, type Series } from '../core/frame';
 import { resolveFieldConfig } from '../core/fieldconfig';
 import { formatValue, mappedResult, resolveColor, seriesColor, thresholdStep } from '../core/format';
 import { reduce } from '../core/reduce';
@@ -217,25 +217,47 @@ export interface ReducedValue {
   frame: DataFrame;
 }
 
-/** One value per numeric field, reduced with the panel's reduceOptions.calcs. Used by stat/gauge/bargauge/pie. */
+/**
+ * Grafana's reduceOptions.fields: "" (numeric fields only), a field name, or a /regex/. Text fields are
+ * shown only when it names them; null when it's unset.
+ */
+function fieldsMatcher(fields: unknown): ((name: string) => boolean) | null {
+  if (typeof fields !== 'string' || !fields) return null;
+  const re = /^\/(.*)\/([a-z]*)$/.exec(fields);
+  if (re) {
+    try {
+      const pattern = new RegExp(re[1], re[2]);
+      return (name) => pattern.test(name);
+    } catch {
+      return null;
+    }
+  }
+  return (name) => name === fields;
+}
+
+/** One value per numeric field (and text fields reduceOptions.fields names), reduced with the panel's reduceOptions.calcs. Used by stat/gauge/bargauge/pie. */
 export function reducedValues(panel: Panel, frames: DataFrame[], scheme: 'light' | 'dark'): ReducedValue[] {
   const calc = panel.options?.reduceOptions?.calcs?.[0] ?? 'lastNotNull';
   const out: ReducedValue[] = [];
   const multiple = frames.length > 1;
+  const wanted = fieldsMatcher(panel.options?.reduceOptions?.fields);
   frames.forEach((frame, fi) =>
-    numberFields(frame).forEach((field) => {
+    frame.fields.filter((f) => f.type === 'number' || (f.type === 'string' && wanted?.(f.name))).forEach((field) => {
       const raw = fieldDisplayName(field, frame, multiple);
       const config = resolveFieldConfig(panel, field, frame, raw);
-      const values = field.values.map((v) => (v == null ? null : Number(v)));
-      const value = reduce(values, calc);
+      // Text (with reduceOptions.fields naming it, as in Grafana): its last value, shown as it is.
+      const words = field.type === 'string' ? [...field.values].reverse().find((v) => v != null && v !== '') : undefined;
+      const values = field.type === 'string' ? [] : field.values.map((v) => (v == null ? null : Number(v)));
+      const value = field.type === 'string' ? null : reduce(values, calc);
       const color = seriesColor(out.length, scheme, config);
       const step = thresholdStep(value, config);
       const mapped = mappedResult(value, config);
+      const noValue = typeof config.noValue === 'string' && config.noValue ? config.noValue : undefined;
       out.push({
         key: `${fi}/${field.name}/${JSON.stringify(field.labels ?? {})}`,
         name: config.displayName ?? raw,
         value,
-        text: mapped?.text || formatValue(value, config),
+        text: words != null ? String(words) : mapped?.text || (value == null && noValue ? noValue : formatValue(value, config)),
         mapped,
         config,
         color,

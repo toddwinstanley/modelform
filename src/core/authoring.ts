@@ -24,16 +24,20 @@ Forms hold input panels. Each records to a \`metric\` (lowercase words joined wi
 
 | type | what | options besides metric |
 |---|---|---|
-| input-number | a number typed or stepped with + and − | unit, step (1 by default: whole numbers only; give 0.1 for decimals, e.g. a weight), min, max |
+| input-number | a number typed or stepped with + and − | unit, step (1 by default: whole numbers only; give 0.1 for decimals, e.g. a weight), min, max, display: "score" (a big number with large − and + buttons, for keeping score; give it h: 5) with increments (one + button per amount, e.g. [1, 2, 3]) |
 | input-slider | a value dragged along a range | min, max, step, unit, labels (text spread along the track) |
 | input-select | one of a set of choices | choices: [{ "label", "value" }], multi (allow several) |
 | input-toggle | yes or no (records 1 or 0) | |
 | input-rating | a score, e.g. 1 to 5 | min, max |
 | input-text | free text | placeholder, suggest (offer earlier values) |
-| input-counter | taps that add up through the day, e.g. glasses of water: each tap saves an entry at once and it shows today's total. It only adds (no −), so for a score or anything that goes down, use input-number | increment, unit |
+| input-counter | taps that add up through the day, e.g. glasses of water: each tap saves an entry at once and it shows today's total. It only adds (no −), so for a score or anything that goes down, use input-number with display "score" | increment, unit |
 | input-duration | a length of time, recorded in seconds | placeholder |
 
 A form can set \`"localOnly": true\` (beside \`"kind"\`) to keep what it records on the device where it's recorded: it's never synced to an account, other devices or assistants. Use it only when asked, e.g. for a private journal.
+
+A form can set \`"saveLabel"\` (beside \`"kind"\`, at most 20 characters) to name its Save button, e.g. \`"Game over"\`.
+
+A form can set \`"live": true\` to share what it shows before Save while it's being filled in, e.g. a game's score as it's kept, so a dashboard open on another screen updates with each tap (see Live dashboards). Save records entries as usual and ends the draft. Not with \`localOnly\`.
 
 Any input (not counter) can also take \`required: true\`, \`default\` (a value, or \`"last"\` for the last one saved), and \`record: "always"\` to record its value on every save even when it wasn't changed.
 
@@ -84,6 +88,12 @@ To keep only some saves, add a \`filterByValue\` transformation after it, e.g. t
 
 - Matcher ids: greater, greaterOrEqual, lower, lowerOrEqual, equal, notEqual (\`"options": { "value": … }\`), range (\`{ "from", "to" }\`), regex (\`{ "value": "<pattern>" }\`), isNull, isNotNull. \`"type": "exclude"\` drops the matching rows instead; \`"match": "all"\` needs every filter to match.
 - It filters what the targets returned, after any aggregate, so it counts saves (or buckets), not totals per day.
+
+## Live dashboards
+
+A panel shows a live form's current values, before Save, with \`"datasource": { "type": "modelform-live" }\` and targets \`{ "refId": "A", "form": "<form id>", "metric": "…" }\`. Each target gives one value: what that form shows now, from the most recently changed draft. With no game going there are none, so give stat panels \`"fieldConfig": { "defaults": { "noValue": "–" } }\`. A stat shows text (a team's name, from an input-text) when its \`"reduceOptions"\` has \`"fields": "/.*/"\`. The metric \`"$who"\` is whose draft it is (in a group). Use \`"graphMode": "none"\` on live stats, and \`"justifyMode": "center"\` for big centered numbers, as on a scoreboard.
+
+A scoreboard is a live form (\`"live": true\`, \`"saveLabel": "Game over"\`, score inputs with \`display: "score"\`, \`default: 0\` and \`record: "always"\` so a 0 is saved too, team names as input-text with \`default: "last"\`), a dashboard of live stats, and a dashboard of results charted from the saves with the local datasource (points per game with \`bucket: "save"\`, games won with calculateField and filterByValue as above). The built-in "Scoreboard" template is a complete example.
 
 Transformations are only calculateField, filterByValue, joinByField, filterFieldsByName, organize, convertFieldType and groupingToMatrix; others are ignored. When something can't be built from what's here, say so rather than guessing.
 

@@ -33,6 +33,11 @@ export interface DataSource {
    * Geomap lookup layers load gazetteers with it.
    */
   publicFile?(path: string, signal?: AbortSignal): Promise<unknown>;
+  /**
+   * For datasources whose data changes while it's shown (the live one): called on each change, so
+   * panels reading it query again straight away. Returns an unsubscribe function.
+   */
+  subscribe?(listener: () => void): () => void;
 }
 
 /** Maps a panel/target datasource reference to the implementation that serves it. */
@@ -81,6 +86,24 @@ function* allPanels(panels: Panel[]): Generator<Panel> {
 export const panelHasQueries = (panel: Panel) =>
   !!panel.targets?.some((t) => !t.hide) && panel.type !== 'text' && panel.type !== 'row';
 
+/**
+ * The datasources a panel's queries read that tell of changes (DataSource.subscribe), so a view can
+ * query it again when one does. Datasources named through variables are left out.
+ */
+export function panelSubscriptions(panel: Panel, resolve: DataSourceResolver): DataSource[] {
+  if (!panelHasQueries(panel)) return [];
+  const panelRef = normalizeRef(panel.datasource);
+  const found = new Set<DataSource>();
+  for (const target of panel.targets ?? []) {
+    if (target.hide) continue;
+    const ref = normalizeRef(target.datasource) ?? (panelRef?.uid === MIXED ? undefined : panelRef);
+    if (isDashboardRef(ref) || (ref && JSON.stringify(ref).includes('$'))) continue;
+    const ds = resolve(ref);
+    if (ds.subscribe) found.add(ds);
+  }
+  return [...found];
+}
+
 /** Runs a panel's queries and applies its transformations. */
 export async function queryPanel(panel: Panel, ctx: PanelQueryContext, signal?: AbortSignal): Promise<DataFrame[]> {
   return applyTransformations(await sharedQuery(panel, ctx, signal), panel.transformations);
@@ -93,6 +116,8 @@ export async function queryPanel(panel: Panel, ctx: PanelQueryContext, signal?: 
 function sharedQuery(panel: Panel, ctx: PanelQueryContext, signal?: AbortSignal, seen = new Set<string>()): Promise<DataFrame[]> {
   const key = panelKey(panel);
   if (!ctx.shared || !ctx.dashboard || panel.id == null || !dashboardSourceIds(ctx.dashboard).has(panel.id)) return rawQuery(panel, ctx, signal, seen);
+  // Results that change while shown (live) aren't kept for reuse: each run reads them afresh.
+  if (panelSubscriptions(panel, ctx.resolve).length) return rawQuery(panel, ctx, signal, seen);
   const shared = ctx.shared;
   let result = shared.get(key);
   if (!result) {
