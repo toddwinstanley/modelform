@@ -34,7 +34,19 @@ function walk(lo: number, hi: number, step?: number): Maker {
   };
 }
 
-function maker(type: string, o: Record<string, unknown>): Maker {
+/**
+ * Made-up text for a text field, going by its title and metric: team names for a team, people's
+ * names for a name, places for a place, and short notes otherwise ("Felt good" read oddly as a team).
+ */
+export function sampleTexts(title: string, metric: string): string[] {
+  const about = `${title} ${metric}`.toLowerCase();
+  if (/team|opponent|club|side/.test(about)) return ['Lions', 'Tigers', 'Bears', 'Wolves', 'Hawks', 'Owls'];
+  if (/name|who|person|player|partner|coach|friend/.test(about)) return ['Sam', 'Alex', 'Jo', 'Riley', 'Maya', 'Ben'];
+  if (/where|place|location|venue|track|gym|course|route/.test(about)) return ['Park', 'Gym', 'Riverside', 'Town', 'Hill loop'];
+  return ['Felt good', 'Tired', 'Busy day', 'Rested'];
+}
+
+function maker(type: string, o: Record<string, unknown>, title = ''): Maker {
   const num = (k: string) => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? (o[k] as number) : undefined);
   const pick = <T,>(xs: T[], next: () => number) => xs[Math.floor(next() * xs.length)];
   switch (type) {
@@ -53,8 +65,10 @@ function maker(type: string, o: Record<string, unknown>): Maker {
       const max = Math.max(min, Math.round(num('max') ?? 5));
       return walk(min, max, 1);
     }
-    case 'input-text':
-      return (next) => [{ value: null, text: pick(['Felt good', 'Tired', 'Busy day', 'Rested'], next) }];
+    case 'input-text': {
+      const texts = sampleTexts(title, typeof o.metric === 'string' ? o.metric : '');
+      return (next) => [{ value: null, text: pick(texts, next) }];
+    }
     case 'input-counter': {
       const increment = num('increment') ?? 1;
       return (next) => Array.from({ length: Math.floor(next() * 4) }, () => ({ value: increment, text: null }));
@@ -78,7 +92,7 @@ function maker(type: string, o: Record<string, unknown>): Maker {
  */
 export function sampleEntries(forms: Dashboard[], metrics: Iterable<string>, now = Date.now(), days = 180): NewEntry[] {
   const makers = new Map<string, Maker>();
-  for (const form of forms) for (const p of inputPanels(form)) if (!makers.has(p.options.metric)) makers.set(p.options.metric, maker(p.type, p.options as unknown as Record<string, unknown>));
+  for (const form of forms) for (const p of inputPanels(form)) if (!makers.has(p.options.metric)) makers.set(p.options.metric, maker(p.type, p.options as unknown as Record<string, unknown>, p.title ?? ''));
   const out: NewEntry[] = [];
   // A group's fields are recorded together: a few items a day, each field of an item sharing its save and position.
   const grouped = new Set<string>();
