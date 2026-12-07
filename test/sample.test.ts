@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sampleEntries, type Dashboard } from '../src';
+import { sampleTexts } from '../src/core/sample';
 
 const form: Dashboard = {
   title: 'F',
@@ -21,6 +22,16 @@ describe('sample entries', () => {
     expect(of('sleep').every((e) => Number.isInteger(e.value) && e.value! >= 1 && e.value! <= 5)).toBe(true);
     expect(of('energy').every((e) => e.value! >= 0 && e.value! <= 10)).toBe(true);
     expect(of('weight').length).toBeGreaterThan(30);
+  });
+
+  it('makes text that fits the field: teams, names, places, or notes', () => {
+    const teams: Dashboard = { title: 'Game', panels: [{ type: 'input-text', title: 'Home team', gridPos: { x: 0, y: 0, w: 24, h: 3 }, options: { metric: 'home-team' } }] };
+    const names = new Set(sampleEntries([teams], [], NOW, 30).map((e) => e.text));
+    expect([...names].every((n) => sampleTexts('Home team', 'home-team').includes(n!))).toBe(true);
+    expect(names.has('Felt good')).toBe(false);
+    expect(sampleTexts('Partner', 'partner')).toContain('Sam');
+    expect(sampleTexts('Where', 'location')).toContain('Park');
+    expect(sampleTexts('Notes', 'notes')).toContain('Felt good');
   });
 
   it('stays in the window and repeats exactly', () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import {
   entriesToItems,
   entryToInputValue,
@@ -180,6 +180,7 @@ export function InputForm({
 }: InputFormProps) {
   const speech = givenSpeech === undefined ? defaultSpeech() : givenSpeech;
   const theme = useDashTheme();
+  const { fontScale } = useWindowDimensions();
   const panels = useMemo(() => plainInputPanels(dashboard), [dashboard]);
   const saveLabel = formSaveLabel(dashboard);
   const groups = useMemo(() => inputGroups(dashboard), [dashboard]);
@@ -396,7 +397,12 @@ export function InputForm({
                   voice.available && <MicButton dictation={voice} label="Fill the form by voice" size={36} />
                 )}
                 <Text
-                  style={[styles.status, { color: status?.startsWith('Can’t') || status?.startsWith('Couldn’t') ? theme.danger : theme.textSecondary }]}
+                  style={[
+                    styles.status,
+                    // Room for "1 unsaved change" at this text size; with less, it goes on a line of its own rather than "1 unsa…".
+                    { flexBasis: STATUS_MIN_W * Math.min(fontScale, CONTROL_TEXT_MAX) },
+                    { color: status?.startsWith('Can’t') || status?.startsWith('Couldn’t') ? theme.danger : theme.textSecondary },
+                  ]}
                   maxFontSizeMultiplier={CONTROL_TEXT_MAX}
                   numberOfLines={2}
                   accessibilityLiveRegion="polite"
@@ -534,6 +540,8 @@ async function replace(store: EntryStore, ids: string[], entries: NewEntry[]): P
   return store.add(entries);
 }
 
+/** Width the save bar's status needs at the normal text size ("1 unsaved / change" on two lines), scaled with the text. */
+const STATUS_MIN_W = 64;
 const HOUR = 3_600_000;
 
 function TimestampPicker({ offsetMs, onChange }: { offsetMs: number; onChange(ms: number): void }) {
@@ -581,8 +589,9 @@ function TimestampPicker({ offsetMs, onChange }: { offsetMs: number; onChange(ms
 }
 
 const styles = StyleSheet.create({
-  footer: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  status: { flex: 1, fontSize: 13 },
+  footer: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 12, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  // Doesn't shrink below its basis: the bar wraps instead.
+  status: { flexGrow: 1, flexShrink: 0, fontSize: 13 },
   secondary: { paddingHorizontal: 8, paddingVertical: 10 },
   save: { paddingHorizontal: 22, paddingVertical: 10, borderRadius: 8 },
   saveText: { color: '#fff', fontWeight: '600', fontSize: 15 },
