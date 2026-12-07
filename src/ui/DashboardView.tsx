@@ -49,10 +49,15 @@ export interface DashboardViewProps {
   footer?: ReactNode;
   /** Shows pull-to-refresh. Defaults to true when any panel has queries. */
   refreshable?: boolean;
+  /**
+   * Called on pull-to-refresh before the panels query again, e.g. to fetch new data into the store.
+   * The spinner shows until it settles; the panels query again either way.
+   */
+  onRefresh?: () => Promise<unknown> | void;
 }
 
 /** Renders the dashboard from the nearest <DashboardProvider>. */
-export function DashboardView({ mode = 'auto', header, footer, refreshable }: DashboardViewProps) {
+export function DashboardView({ mode = 'auto', header, footer, refreshable, onRefresh }: DashboardViewProps) {
   const theme = useDashTheme();
   const { dashboard, refresh, variables, variableInfo, setPinned } = useDashboard();
   // Prefer the measured container width (correct in split view and embedded screens);
@@ -77,6 +82,18 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable }: Da
   const scrollY = useRef(0);
   useRevealFocusedInput(scroll, scrollY);
   const reveal = useCallback((target: ViewInstance) => revealIn(scroll.current, scrollY.current, target), []);
+  const [refreshing, setRefreshing] = useState(false);
+  const pull = useCallback(() => {
+    if (!onRefresh) return refresh();
+    setRefreshing(true);
+    void Promise.resolve()
+      .then(onRefresh)
+      .catch(() => {})
+      .finally(() => {
+        setRefreshing(false);
+        refresh();
+      });
+  }, [onRefresh, refresh]);
 
   return (
     <View style={[styles.fill, { backgroundColor: theme.background }]} onLayout={onLayout}>
@@ -95,7 +112,7 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable }: Da
           keyboardShouldPersistTaps="handled"
           // Dragging the page closes the keyboard: on a small phone it otherwise covers the tab bar with no way out.
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-          refreshControl={canRefresh ? <RefreshControl refreshing={false} onRefresh={refresh} /> : undefined}
+          refreshControl={canRefresh ? <RefreshControl refreshing={refreshing} onRefresh={pull} /> : undefined}
         >
           {header}
           <RevealContext.Provider value={reveal}>
