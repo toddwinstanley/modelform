@@ -1,5 +1,11 @@
 # @modelform/react-native
 
+## 0.22.0
+
+### Minor Changes
+
+- b60bd89: `DashboardView` takes `onRefresh`, called on pull-to-refresh before the panels query again (for example, to sync new entries into the store first). The spinner shows until it settles. Pull-to-refresh used to only query again, with no spinner.
+
 ## 0.21.2
 
 ### Patch Changes
