@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DataFrame, Panel } from '../src/core';
-import { axisWidth, barAxes, barCategory, barColor, barFrames, barFraction, barLabelSlots, categoryLabels, formatTimeTick } from '../src/ui/chart';
+import { axisWidth, barAxes, barCategory, barColor, barFrames, barFraction, barGaps, barLabelSlots, categoryLabels, formatTimeTick } from '../src/ui/chart';
 
 const day = 86_400_000;
 const t0 = Date.UTC(2026, 9, 14);
@@ -165,5 +165,19 @@ describe('barColor', () => {
   it('keeps the series color otherwise, and for a missing value', () => {
     expect(barColor(5, { thresholds: margin.thresholds } as any, '#123456')).toBe('#123456');
     expect(barColor(null, margin as any, '#123456')).toBe('#123456');
+  });
+});
+
+describe('barGaps', () => {
+  it('keeps 2pt gaps while bars have room, and drops them when bars would be slivers', () => {
+    // A week of days, two series, on a phone: room for both gaps.
+    expect(barGaps(7, 2, 330)).toEqual({ group: 2, bar: 2 });
+    // A year of weeks, one series: 330pt over 53 groups is about 6pt each, 4pt with the group gap.
+    expect(barGaps(53, 1, 330)).toEqual({ group: 2, bar: 2 });
+    // A year of weeks, two series: with gaps, each bar was about a point wide.
+    expect(barGaps(53, 2, 330)).toEqual({ group: 0, bar: 0 });
+    // Wider, the gap between groups comes back first, then the one between bars (a tablet).
+    expect(barGaps(53, 2, 560)).toEqual({ group: 2, bar: 0 });
+    expect(barGaps(53, 2, 700)).toEqual({ group: 2, bar: 2 });
   });
 });

@@ -3,6 +3,7 @@ import './render/dom';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { InputForm, inputProblem, MemoryEntryStore, type Dashboard, type InputPanel } from '../src';
+import { numberText } from '../src/ui/inputs/InputPanels';
 import { render, settle } from './render/render';
 
 const input = (type: InputPanel['type'], options: Partial<InputPanel['options']>, title = 'Weight'): InputPanel => ({
@@ -58,6 +59,56 @@ describe('form validation', () => {
     await save();
     expect(view.el.textContent).toContain('Saved 2 values');
     expect((await store.list({ metrics: ['weight', 'notes'] })).map((e) => e.value ?? e.text).sort()).toEqual([80, 'ok']);
+    await view.unmount();
+  });
+});
+
+describe('number fields', () => {
+  it('keep only what can be part of a number', () => {
+    expect(numberText('8?pacific', true)).toBe('8');
+    expect(numberText('-1.5', true)).toBe('-1.5');
+    expect(numberText('-1.5', false)).toBe('1.5');
+    expect(numberText('3-4', true)).toBe('34');
+    expect(numberText('72,5', false)).toBe('72,5');
+    expect(numberText('1.2.3', false)).toBe('1.23');
+    expect(numberText('1e3', true)).toBe('13');
+  });
+
+  it('show what they save: letters are dropped, and leaving shows the kept value', async () => {
+    const store = new MemoryEntryStore();
+    const form: Dashboard = { title: 'F', panels: [input('input-number', { max: 100 })] };
+    const view = await render(<InputForm dashboard={form} store={store} />);
+    const [weight] = [...view.el.querySelectorAll('input')] as HTMLInputElement[];
+    const type = async (text: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(weight), 'value')!.set!.call(weight, text);
+        weight.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await settle();
+    };
+    const leave = async () => {
+      await act(async () => {
+        weight.focus();
+        weight.blur();
+      });
+      await settle();
+    };
+
+    await type('8?pacific');
+    expect(weight.value).toBe('8');
+    await type('250');
+    await leave();
+    expect(weight.value).toBe('100');
+    // A minus on its own isn't a number, so the field still has 100, and shows it.
+    await type('-');
+    await leave();
+    expect(weight.value).toBe('100');
+
+    await type('72');
+    const button = [...view.el.querySelectorAll('[role="button"]')].find((b) => b.textContent === 'Save') as HTMLElement;
+    await act(async () => button.click());
+    await settle();
+    expect((await store.list({ metrics: ['weight'] })).map((e) => e.value)).toEqual([72]);
     await view.unmount();
   });
 });
