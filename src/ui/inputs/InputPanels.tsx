@@ -47,6 +47,18 @@ const COMPACT_NUMBER_WIDTH = 260;
 
 const decimalsOf = (step: number) => (String(step).split('.')[1] ?? '').length;
 
+/**
+ * What a number field keeps of typed or pasted text: digits, one decimal point or comma, and a
+ * leading minus when it can be negative. Some keyboards (iOS numbers-and-punctuation) can switch
+ * to letters, which would otherwise show while the field kept the last number it could read.
+ */
+export function numberText(text: string, signed: boolean): string {
+  const minus = signed && text.trimStart().startsWith('-') ? '-' : '';
+  const kept = text.replace(/[^0-9.,]/g, '');
+  const point = kept.search(/[.,]/);
+  return minus + (point < 0 ? kept : kept.slice(0, point + 1) + kept.slice(point + 1).replace(/[.,]/g, ''));
+}
+
 function NumberInput({ panel, value, onChange }: InputProps) {
   const theme = useDashTheme();
   const { step = 1, min, max, unit, placeholder } = panel.options;
@@ -87,7 +99,10 @@ function NumberInput({ panel, value, onChange }: InputProps) {
             {...field}
             maxFontSizeMultiplier={CONTROL_TEXT_MAX}
             value={text}
-            onChangeText={(t) => {
+            // Leaving the field shows what's kept: "-" or "." on their own, or a value clamped to min and max.
+            onBlur={() => setText(value == null ? '' : String(value))}
+            onChangeText={(typed) => {
+              const t = numberText(typed, signed);
               setText(t);
               const n = Number(t.replace(',', '.'));
               if (t.trim() && !Number.isNaN(n)) onChange(clamp(integer ? Math.round(n) : n));

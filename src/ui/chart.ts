@@ -79,6 +79,20 @@ export interface BarLabelSlot {
 }
 
 /**
+ * The gaps in a bar chart of `count` groups of `bars` across `plotWidth`: `group` between groups and `bar`
+ * between a group's bars. Each is 2 while there's room, and none when the bars would be narrower than a few
+ * points with them: a year of weeks with two series left each bar about a point wide.
+ */
+export function barGaps(count: number, bars: number, plotWidth: number): { group: number; bar: number } {
+  const MIN_BAR = 4;
+  const n = Math.max(1, bars);
+  const fits = (group: number, bar: number) => (plotWidth - group * (count - 1)) / Math.max(1, count) - bar * (n - 1) >= MIN_BAR * n;
+  if (fits(2, 2)) return { group: 2, bar: 2 };
+  if (fits(2, 0)) return { group: 2, bar: 0 };
+  return { group: 0, bar: 0 };
+}
+
+/**
  * Where to put x labels under `count` bar groups across `plotWidth` (groups `gap` apart): every nth group, so each
  * shown label has at least `minWidth` and runs up to the next one, centred on its group. The first and last may hang
  * past the plot's edges (into the space under the y axis, or the card's padding) rather than shift off their bars.

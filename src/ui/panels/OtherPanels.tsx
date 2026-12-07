@@ -4,7 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { formatValue } from '../../core/format';
 import { frameLength } from '../../core/frame';
 import { contrastText, cellDisplay, initialSort, nextSort, sortedRows, tableColumns, tableFooter, type TableSort } from '../table';
-import { axisWidth, barAxes, barCategory, barColor, barFrames, barFraction, barLabelSlots, categoryLabels, reducedValues, tickDecimals, type BarAxis } from '../chart';
+import { axisWidth, barAxes, barCategory, barColor, barFrames, barFraction, barGaps, barLabelSlots, categoryLabels, reducedValues, tickDecimals, type BarAxis } from '../chart';
 import { usePanelLinks } from '../context';
 import { useDashTheme } from '../theme';
 import { Legend, NoData, useLayout, type PanelProps } from './common';
@@ -231,7 +231,8 @@ export function BarChartPanel({ panel, frames, width }: PanelProps) {
   const rightW = right ? axisWidth(tickText(right)) : 0;
   // Label every nth group, each label with room for its text; a month of days would otherwise be unreadable.
   const plotW = plot.width || width - leftW - rightW;
-  const labelSlots = barLabelSlots(labels.length, plotW);
+  const gaps = barGaps(labels.length, fields.length, plotW);
+  const labelSlots = barLabelSlots(labels.length, plotW, gaps.group);
 
   const axisColumn = (axis: BarAxis, w: number) => (
     <View style={[{ width: w }, axis.side === 'left' ? styles.axisLeft : styles.axisRight]}>
@@ -264,9 +265,9 @@ export function BarChartPanel({ panel, frames, width }: PanelProps) {
             gridAxis.ticks.map((t) => (
               <View key={t} style={[styles.gridLine, { backgroundColor: theme.grid, top: plot.height * (1 - barFraction(gridAxis, t)) }]} />
             ))}
-          <View style={styles.barchart}>
+          <View style={[styles.barchart, { gap: gaps.group }]}>
             {labels.map((_, i) => (
-              <View key={i} style={styles.barStack}>
+              <View key={i} style={[styles.barStack, { gap: gaps.bar }]}>
                 {fields.map((f, fi) => {
                   // Bars grow from 0 (or the axis floor) up for positive values and down for negative ones.
                   const axis = axisOf(fi);
