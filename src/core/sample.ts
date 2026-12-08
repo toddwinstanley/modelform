@@ -3,7 +3,7 @@
  * values shaped by the input that records it (choices for a select, whole stars for a rating,
  * the slider's range, and so on), the same every time for the same metric.
  */
-import { groupFields, inputGroups, inputPanels, type InputChoice, type NewEntry } from './inputs';
+import { dayValue, groupFields, inputGroups, inputPanels, type InputChoice, type NewEntry } from './inputs';
 import type { Dashboard } from './schema';
 
 const DAY = 86_400_000;
@@ -75,6 +75,8 @@ function maker(type: string, o: Record<string, unknown>, title = ''): Maker {
     }
     case 'input-duration':
       return walk(15 * 60, 90 * 60, 60);
+    case 'input-date':
+      return (next) => [{ value: dayValue(Date.now() - Math.floor(next() * 30) * DAY), text: null }];
     default: {
       const min = num('min');
       const max = num('max');

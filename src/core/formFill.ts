@@ -12,7 +12,7 @@ import { spokenValue } from './speech';
  * Groups' fields aren't filled yet; counters record on tap, so they're left out too.
  */
 
-export type FillFieldType = 'number' | 'text' | 'choice' | 'choices' | 'boolean' | 'duration';
+export type FillFieldType = 'number' | 'text' | 'choice' | 'choices' | 'boolean' | 'duration' | 'date';
 
 /** One field as a filler sees it. `key` is the input's metric. */
 export interface FillField {
@@ -61,6 +61,9 @@ export function fillForm(dashboard: Dashboard, choices: Record<string, InputChoi
       case 'input-duration':
         field = { ...base, type: 'duration' };
         break;
+      case 'input-date':
+        field = { ...base, type: 'date' };
+        break;
       case 'input-select': {
         const labels = choicesOf(p, choices).map((c) => c.label);
         if (!labels.length) continue;
@@ -94,6 +97,8 @@ function describe(f: FillField): string {
     }
     case 'duration':
       return 'a duration in seconds';
+    case 'date':
+      return 'a date as YYYY-MM-DD';
     case 'choice':
       return `one of: ${f.choices!.map((c) => JSON.stringify(c)).join(', ')}`;
     case 'choices':
@@ -131,18 +136,22 @@ export function fillSchema(form: FillForm): Record<string, unknown> {
       case 'text':
         properties[f.key] = { type: 'string', description };
         break;
+      case 'date':
+        properties[f.key] = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description };
+        break;
     }
   }
   return { type: 'object', properties, required: [], additionalProperties: false };
 }
 
 /** Instructions and prompt for a model filling the form from what was said. */
-export function fillPrompt(form: FillForm, said: string): { instructions: string; prompt: string } {
+export function fillPrompt(form: FillForm, said: string, now = Date.now()): { instructions: string; prompt: string } {
   const instructions = [
     'You fill in a form from what the user said.',
     'Reply with one JSON object and nothing else. Its keys are field keys from the list below.',
     'Only include fields the user gave a value for; leave the others out. Never guess or make up values.',
     'Numbers are plain numbers without units. Choices use the exact text listed.',
+    ...(form.fields.some((f) => f.type === 'date') ? [`Dates are YYYY-MM-DD; today is ${isoDay(now)}.`] : []),
   ].join(' ');
   const list = form.fields.map((f) => `- ${f.key}: ${f.label}, ${describe(f)}`).join('\n');
   const example = form.fields.find((f) => f.type === 'number');
@@ -155,6 +164,12 @@ export function fillPrompt(form: FillForm, said: string): { instructions: string
     .filter(Boolean)
     .join('\n\n');
   return { instructions, prompt };
+}
+
+/** "2026-12-08", local time. */
+function isoDay(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** The JSON object in a model's reply: the whole reply, or the first {...} in it (models like code fences). */

@@ -17,7 +17,8 @@ export type InputType =
   | 'input-rating'
   | 'input-text'
   | 'input-counter'
-  | 'input-duration';
+  | 'input-duration'
+  | 'input-date';
 
 export interface InputChoice {
   label: string;
@@ -42,8 +43,11 @@ export interface InputOptions {
    * e.g. ["Understeer", "Neutral", "Oversteer"]. Replaces the numeric min/max labels.
    */
   labels?: string[];
-  /** Initial value: a literal, or "last" to start from the most recent entry. */
-  default?: number | string | boolean | 'last';
+  /**
+   * Initial value: a literal, or "last" to start from the most recent entry. input-date also
+   * takes "today", or a day as "YYYY-MM-DD".
+   */
+  default?: number | string | boolean | 'last' | 'today';
   /**
    * "changed" (the default) records the value only when it was edited before Save;
    * "always" records it on every Save, so a default like "last" is kept with each save.
@@ -89,6 +93,7 @@ export const INPUT_OPTION_KEYS: Record<InputType, (keyof InputOptions)[]> = {
   'input-text': ['metric', 'placeholder', 'suggest', 'suggestWith', 'required', 'default', 'record'],
   'input-counter': ['metric', 'increment', 'unit'],
   'input-duration': ['metric', 'placeholder', 'required', 'default', 'record'],
+  'input-date': ['metric', 'required', 'default', 'record'],
 };
 
 export const INPUT_TYPES = Object.keys(INPUT_OPTION_KEYS) as InputType[];
@@ -198,6 +203,53 @@ export function formatClock(seconds: number): string {
   const s = Math.floor((total % 6000) / 100);
   const h = total % 100;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(h).padStart(2, '0')}`;
+}
+
+/**
+ * input-date records a calendar day as the time of noon on it, local time, so the day reads the
+ * same in every time zone within 11 hours of where it was picked (midnight would show the day
+ * before anywhere west), and charts and "time ago" can treat it like any timestamp.
+ */
+export function dateValue(year: number, month: number, day: number): number {
+  return new Date(year, month, day, 12).getTime();
+}
+
+/** The day a time falls on, as input-date records it (noon, local time). */
+export function dayValue(ms: number): number {
+  const d = new Date(ms);
+  return dateValue(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+/** "2026-12-08" as input-date records it, or null when it isn't a real day. */
+export function parseIsoDate(text: string): number | null {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text.trim());
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]) - 1, Number(m[3])];
+  const v = new Date(y, mo, d, 12);
+  return v.getFullYear() === y && v.getMonth() === mo && v.getDate() === d ? v.getTime() : null;
+}
+
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A day as people read it: "8 Dec 2026". */
+export function formatDate(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getDate()} ${MONTH_ABBR[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/**
+ * The value an input starts with from a literal `default` ("last" is looked up by the form):
+ * input-date turns "today" and "YYYY-MM-DD" into a day.
+ */
+export function literalDefault(panel: InputPanel, now = Date.now()): InputValue | undefined {
+  const d = panel.options.default;
+  if (d === undefined || d === 'last') return undefined;
+  if (panel.type === 'input-date') {
+    if (d === 'today') return dayValue(now);
+    if (typeof d === 'number') return dayValue(d);
+    return typeof d === 'string' ? (parseIsoDate(d) ?? undefined) : undefined;
+  }
+  return d === 'today' ? undefined : d;
 }
 
 /** A form value as held by the UI before saving. */

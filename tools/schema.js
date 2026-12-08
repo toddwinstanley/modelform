@@ -18,7 +18,7 @@ const DASHBOARD_ID = 'urn:modelform:dashboard';
 /** Offered as completions for `panel.type`. Others are allowed: apps can registerPanel() their own. */
 const PANEL_TYPES = [
   'row', 'timeseries', 'trend', 'xychart', 'stat', 'gauge', 'bargauge', 'piechart', 'barchart', 'table', 'text', 'geomap',
-  'input-number', 'input-slider', 'input-select', 'input-toggle', 'input-rating', 'input-text', 'input-counter', 'input-duration',
+  'input-number', 'input-slider', 'input-select', 'input-toggle', 'input-rating', 'input-text', 'input-counter', 'input-duration', 'input-date',
   'input-group',
 ];
 

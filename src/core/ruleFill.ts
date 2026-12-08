@@ -1,5 +1,5 @@
 import { readFill, type FillField, type FillForm, type FillResult, type FormFiller } from './formFill';
-import { matchChoices, parseSpokenDuration, parseSpokenNumber, parseSpokenYesNo } from './speech';
+import { matchChoices, parseSpokenDate, parseSpokenDuration, parseSpokenNumber, parseSpokenYesNo } from './speech';
 
 /**
  * Filling a form from what was said without a model. Field names are found by their word forms
@@ -230,9 +230,12 @@ function numberAt(said: string, tokens: Token[], i: number, stop: number): Span 
     return seconds == null ? null : { end: k, text, seconds };
   }
   if (parseSpokenNumber(text) == null) return null;
-  const unit = k < stop && !STOP.has(tokens[k].text) ? tokens[k].text : undefined;
+  const unit = k < stop && !STOP.has(tokens[k].text) && !DAY_WORDS.has(tokens[k].text) ? tokens[k].text : undefined;
   return { end: unit ? k + 1 : k, text, unit };
 }
+
+/** Words that say a day, never a number's unit: "20 today" leaves "today" for a date field. */
+const DAY_WORDS = new Set(['today', 'yesterday', 'tomorrow', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']);
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -325,6 +328,14 @@ function valueAfter(said: string, f: FillField, h: Hit, tokens: Token[], stop: n
     if (from >= stop) return null;
     const text = said.slice(tokens[from].at, tokens[stop - 1].end).replace(LEAD, '').replace(/[\s,;.]+$/, '');
     return text ? { value: text, end: stop } : null;
+  }
+  if (f.type === 'date') {
+    // "date yesterday", "service on 3 March", up to a few words on.
+    for (let end = Math.min(stop, from + MAX_GAP + 1); end > from; end--) {
+      const text = said.slice(tokens[from].at, tokens[end - 1].end);
+      if (parseSpokenDate(text) != null) return { value: text, end };
+    }
+    return null;
   }
   if (f.type === 'boolean') {
     // "alcohol no", but not the "no" of "meditated, no alcohol".
@@ -448,6 +459,13 @@ export function ruleFill(form: FillForm, said: string): FillResult {
     const [{ f, labels }] = mentioned;
     if (f.type === 'choices') answer[f.key] = labels;
     else if (labels.length === 1) answer[f.key] = labels[0];
+  }
+
+  // A day ("yesterday", "on the 3rd of March") when only one open field takes one.
+  const dateFields = form.fields.filter((f) => open(f) && f.type === 'date');
+  if (dateFields.length === 1) {
+    const rest = tokens.filter((_, j) => free[j]).map((t) => t.text).join(' ');
+    if (parseSpokenDate(rest) != null) answer[dateFields[0].key] = rest;
   }
 
   return readFill(form, answer);

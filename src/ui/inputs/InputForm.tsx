@@ -9,6 +9,7 @@ import {
   inputGroups,
   inputProblem,
   isEmptyItem,
+  literalDefault,
   newSaveId,
   plainInputPanels,
   sameSave,
@@ -137,8 +138,7 @@ async function lastItems(store: EntryStore, group: InputGroupPanel): Promise<Gro
 function freshItem(group: InputGroupPanel, position: number, last: GroupItem[] | undefined): GroupItem {
   const item: GroupItem = {};
   for (const f of groupFields(group)) {
-    const d = f.options.default;
-    const v = d === 'last' ? last?.[position]?.[f.options.metric] : d;
+    const v = f.options.default === 'last' ? last?.[position]?.[f.options.metric] : literalDefault(f);
     if (v !== undefined && v !== null) item[f.options.metric] = v;
   }
   return item;
@@ -212,9 +212,11 @@ export function InputForm({
       const mine = ++run;
       const next: Record<string, InputValue> = {};
       for (const p of panels) {
-        const d = p.options.default;
-        if (d === 'last') next[p.options.metric] = entryToInputValue(p, await store.latest(p.options.metric));
-        else if (d !== undefined) next[p.options.metric] = d;
+        if (p.options.default === 'last') next[p.options.metric] = entryToInputValue(p, await store.latest(p.options.metric));
+        else {
+          const d = literalDefault(p);
+          if (d !== undefined) next[p.options.metric] = d;
+        }
       }
       const lastNext: Record<string, GroupItem[]> = {};
       for (const g of groups) {

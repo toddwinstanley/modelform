@@ -1,4 +1,5 @@
-import { formatClock } from './inputs';
+import { dayValue, formatClock } from './inputs';
+import { formatLocalDateTime } from './time';
 import type { FieldConfig, MappingResult, ThresholdStep } from './schema';
 
 /** Value formatting for the Grafana units people actually use. Unknown units fall back to "short". */
@@ -9,6 +10,7 @@ export function formatValue(value: number | null | undefined, config: FieldConfi
 
   if (unit.startsWith('suffix:')) return `${fixed(value, d)}${unit.slice(7)}`;
   if (unit.startsWith('prefix:')) return `${unit.slice(7)}${fixed(value, d)}`;
+  if (unit.startsWith('time:')) return formatTime(value, unit.slice(5));
 
   switch (unit) {
     case 'none':
@@ -62,6 +64,8 @@ export function formatValue(value: number | null | undefined, config: FieldConfi
       return value ? 'On' : 'Off';
     case 'dateTimeAsIso':
       return new Date(value).toISOString();
+    case 'dateTimeAsLocal':
+      return formatLocalDateTime(value);
     case 'dateTimeFromNow':
       return fromNow(value);
     default:
@@ -109,7 +113,51 @@ function duration(ms: number, decimals?: number): string {
   return `${fixed(ms / 86_400_000, decimals)} day`;
 }
 
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const two = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Grafana's custom date unit, `time:<format>`, with the moment.js tokens people use: YYYY YY,
+ * MMMM MMM MM M, DD D, dddd ddd, HH H hh h, mm, ss, A a. Text in [brackets] is kept as is.
+ */
+export function formatTime(ms: number, format: string): string {
+  const t = new Date(ms);
+  const h12 = t.getHours() % 12 || 12;
+  const tokens: Record<string, () => string> = {
+    YYYY: () => String(t.getFullYear()),
+    YY: () => two(t.getFullYear() % 100),
+    MMMM: () => MONTH_NAMES[t.getMonth()],
+    MMM: () => MONTH_NAMES[t.getMonth()].slice(0, 3),
+    MM: () => two(t.getMonth() + 1),
+    M: () => String(t.getMonth() + 1),
+    dddd: () => DAY_NAMES[t.getDay()],
+    ddd: () => DAY_NAMES[t.getDay()].slice(0, 3),
+    DD: () => two(t.getDate()),
+    D: () => String(t.getDate()),
+    HH: () => two(t.getHours()),
+    H: () => String(t.getHours()),
+    hh: () => two(h12),
+    h: () => String(h12),
+    mm: () => two(t.getMinutes()),
+    ss: () => two(t.getSeconds()),
+    A: () => (t.getHours() < 12 ? 'AM' : 'PM'),
+    a: () => (t.getHours() < 12 ? 'am' : 'pm'),
+  };
+  return (format || 'YYYY-MM-DD').replace(/\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|dddd|ddd|DD|D|HH|H|hh|h|mm|ss|A|a/g, (m, literal: string | undefined) =>
+    literal ?? tokens[m](),
+  );
+}
+
 function fromNow(t: number): string {
+  // A day from a date input (noon of it, see dateValue) counts calendar days: "today", "3 days ago".
+  if (dayValue(t) === t) {
+    const days = Math.round((dayValue(Date.now()) - t) / 86_400_000);
+    if (days === 0) return 'today';
+    if (days === 1) return 'yesterday';
+    if (days === -1) return 'tomorrow';
+    return days > 0 ? `${days} days ago` : `in ${-days} days`;
+  }
   const diff = Date.now() - t;
   const mins = Math.round(Math.abs(diff) / 60_000);
   const text = mins < 60 ? `${mins} minutes` : mins < 1440 ? `${Math.round(mins / 60)} hours` : `${Math.round(mins / 1440)} days`;

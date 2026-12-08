@@ -1,4 +1,4 @@
-import { type InputChoice, type InputPanel, type InputValue } from './inputs';
+import { dateValue, parseIsoDate, type InputChoice, type InputPanel, type InputValue } from './inputs';
 
 /**
  * Turning what was said into an input's value. Recognizers return plain text, either with
@@ -141,6 +141,43 @@ function fractionDigits(ws: string[]): string | null {
   return out || null;
 }
 
+const MONTH_WORDS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const WEEKDAY_WORDS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+/**
+ * A day as input-date records it (see dateValue): "today", "yesterday", "tomorrow", "2026-12-08",
+ * "8 December", "December 8th 2026", "dec 8", or a weekday ("Monday", "last Monday": the latest one
+ * before today). A day without a year is in this year.
+ */
+export function parseSpokenDate(text: string, now = Date.now()): number | null {
+  const iso = parseIsoDate(text);
+  if (iso != null) return iso;
+  const t = text.toLowerCase().replace(/[,.]/g, ' ').replace(/\s+/g, ' ').trim();
+  const base = new Date(now);
+  const shift = (days: number) => dateValue(base.getFullYear(), base.getMonth(), base.getDate() + days);
+  if (/\btoday\b/.test(t)) return shift(0);
+  if (/\byesterday\b/.test(t)) return shift(-1);
+  if (/\btomorrow\b/.test(t)) return shift(1);
+  const weekday = WEEKDAY_WORDS.findIndex((w) => new RegExp(`\\b${w}\\b`).test(t));
+  // A month's name or the start of it, "dec" or "sept".
+  const month = (w: string) => MONTH_WORDS.findIndex((name) => name.startsWith(w));
+  const dayMonth = /\b(\d{1,2})(?:st|nd|rd|th)?(?: of)? ([a-z]{3,})\b(?: (\d{4}))?/.exec(t);
+  const monthDay = /\b([a-z]{3,}) (\d{1,2})(?:st|nd|rd|th)?\b(?: (\d{4}))?/.exec(t);
+  for (const [d, m, y] of [
+    dayMonth && [dayMonth[1], dayMonth[2], dayMonth[3]],
+    monthDay && [monthDay[2], monthDay[1], monthDay[3]],
+  ]
+    .filter((x): x is [string, string, string] => !!x)) {
+    const mi = month(m);
+    if (mi < 0) continue;
+    const year = y ? Number(y) : base.getFullYear();
+    const v = new Date(year, mi, Number(d), 12);
+    if (v.getMonth() === mi && v.getDate() === Number(d)) return v.getTime();
+  }
+  if (weekday >= 0) return shift(-(((base.getDay() - weekday + 6) % 7) + 1));
+  return null;
+}
+
 /** A duration in seconds: "1:32.45", "one minute thirty two point four five", "92 seconds", "an hour and ten minutes". */
 export function parseSpokenDuration(text: string): number | null {
   const clock = /(?:(\d+):)?(\d+):(\d{1,2})(?:\.(\d+))?|(\d+):(\d{1,2})(?:\.(\d+))?/.exec(text);
@@ -271,6 +308,10 @@ export function spokenValue(panel: InputPanel, said: string, current: InputValue
     case 'input-duration': {
       const s = parseSpokenDuration(text) ?? parseSpokenNumber(text);
       return s == null ? { problem: `Heard ${quoted}, not a time` } : { value: s };
+    }
+    case 'input-date': {
+      const d = parseSpokenDate(text);
+      return d == null ? { problem: `Heard ${quoted}, not a date` } : { value: d };
     }
     case 'input-select': {
       const options = choices ?? o.choices ?? [];
