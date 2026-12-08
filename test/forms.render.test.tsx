@@ -74,6 +74,13 @@ describe('number fields', () => {
     expect(numberText('1e3', true)).toBe('13');
   });
 
+  it('take no digits after the point in a whole-number field', () => {
+    expect(numberText('-8,5', true, false)).toBe('-8,');
+    expect(numberText('8.', false, false)).toBe('8.');
+    expect(numberText('12.75', false, false)).toBe('12.');
+    expect(numberText('1.2.3', false, false)).toBe('1.');
+  });
+
   it('show what they save: letters are dropped, and leaving shows the kept value', async () => {
     const store = new MemoryEntryStore();
     const form: Dashboard = { title: 'F', panels: [input('input-number', { max: 100 })] };
@@ -109,6 +116,30 @@ describe('number fields', () => {
     await act(async () => button.click());
     await settle();
     expect((await store.list({ metrics: ['weight'] })).map((e) => e.value)).toEqual([72]);
+    await view.unmount();
+  });
+
+  it('in whole numbers (step 1) take no digits after the point, typed a key at a time', async () => {
+    const store = new MemoryEntryStore();
+    const form: Dashboard = { title: 'F', panels: [input('input-number', { step: 1 })] };
+    const view = await render(<InputForm dashboard={form} store={store} />);
+    const [legs] = [...view.el.querySelectorAll('input')] as HTMLInputElement[];
+    const key = async (k: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(legs), 'value')!.set!.call(legs, legs.value + k);
+        legs.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await settle();
+    };
+    for (const k of ['-', '8', ',', '5']) await key(k);
+    // It used to show "-8,5" and keep -8, rounded; dropping the comma as it's typed would make it -85.
+    expect(legs.value).toBe('-8,');
+    await act(async () => {
+      legs.focus();
+      legs.blur();
+    });
+    await settle();
+    expect(legs.value).toBe('-8');
     await view.unmount();
   });
 });

@@ -49,14 +49,18 @@ const decimalsOf = (step: number) => (String(step).split('.')[1] ?? '').length;
 
 /**
  * What a number field keeps of typed or pasted text: digits, one decimal point or comma, and a
- * leading minus when it can be negative. Some keyboards (iOS numbers-and-punctuation) can switch
- * to letters, which would otherwise show while the field kept the last number it could read.
+ * leading minus when it can be negative. Some keyboards (iOS numbers-and-punctuation, Android's
+ * number pad with its comma and point keys) offer more, which would otherwise show while the field
+ * kept something else. A whole-number field keeps the point but no digits after it: "8,5" typed
+ * shows "8," (and leaving shows 8) rather than a 5 that would be rounded away, or, with the point
+ * dropped as it's typed, joined on to make 85.
  */
-export function numberText(text: string, signed: boolean): string {
+export function numberText(text: string, signed: boolean, decimals = true): string {
   const minus = signed && text.trimStart().startsWith('-') ? '-' : '';
   const kept = text.replace(/[^0-9.,]/g, '');
   const point = kept.search(/[.,]/);
-  return minus + (point < 0 ? kept : kept.slice(0, point + 1) + kept.slice(point + 1).replace(/[.,]/g, ''));
+  if (point < 0) return minus + kept;
+  return minus + kept.slice(0, point + 1) + (decimals ? kept.slice(point + 1).replace(/[.,]/g, '') : '');
 }
 
 function NumberInput({ panel, value, onChange }: InputProps) {
@@ -102,7 +106,7 @@ function NumberInput({ panel, value, onChange }: InputProps) {
             // Leaving the field shows what's kept: "-" or "." on their own, or a value clamped to min and max.
             onBlur={() => setText(value == null ? '' : String(value))}
             onChangeText={(typed) => {
-              const t = numberText(typed, signed);
+              const t = numberText(typed, signed, !integer);
               setText(t);
               const n = Number(t.replace(',', '.'));
               if (t.trim() && !Number.isNaN(n)) onChange(clamp(integer ? Math.round(n) : n));

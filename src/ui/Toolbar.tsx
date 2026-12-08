@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { TIME_PRESETS, describeRange } from '../core/time';
@@ -36,6 +36,18 @@ const CheckIcon = ({ color }: { color: string }) => (
   </Svg>
 );
 
+/**
+ * Where to scroll a row of segments, `viewWidth` wide and scrolled to `scrollX`, so the one from `left` to `right`
+ * shows (with `margin` beside it), or null when it already does. At large text sizes the presets are wider than the
+ * row, and the selected one (often the last, 1y) would otherwise sit out of sight.
+ */
+export function scrollToShow(left: number, right: number, viewWidth: number, scrollX: number, margin = 8): number | null {
+  if (viewWidth <= 0 || right <= left) return null;
+  if (left < scrollX + margin) return Math.max(0, left - margin);
+  if (right > scrollX + viewWidth - margin) return right - viewWidth + margin;
+  return null;
+}
+
 /** Time range presets as a segmented control, a button for a custom range, and a filter button that opens the template variables in a sheet. */
 export function DashboardToolbar({ presets = TIME_PRESETS }: { presets?: typeof TIME_PRESETS }) {
   const theme = useDashTheme();
@@ -51,9 +63,31 @@ export function DashboardToolbar({ presets = TIME_PRESETS }: { presets?: typeof 
   }).length;
   const hasError = vars.some((v) => variableErrors[v.name]);
 
+  // Keep the selected preset in view: where it is, how wide the row is, and how far it's scrolled.
+  const scroll = useRef<ScrollViewInstance>(null);
+  const scrollX = useRef(0);
+  const [rowWidth, setRowWidth] = useState(0);
+  const segmentsAt = useRef(new Map<string, { left: number; right: number }>());
+  const [laidOut, setLaidOut] = useState(0);
+  const selectedLabel = presets.find((p) => rawRange.from === p.from && rawRange.to === p.to)?.label;
+  useEffect(() => {
+    const at = selectedLabel === undefined ? undefined : segmentsAt.current.get(selectedLabel);
+    if (!at) return;
+    const x = scrollToShow(at.left, at.right, rowWidth, scrollX.current);
+    if (x !== null) scroll.current?.scrollTo({ x, animated: false });
+  }, [selectedLabel, rowWidth, laidOut]);
+
   return (
     <View style={styles.toolbar}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.segmentScroll}>
+      <ScrollView
+        ref={scroll}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.segmentScroll}
+        onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}
+        onScroll={(e) => (scrollX.current = e.nativeEvent.contentOffset.x)}
+        scrollEventThrottle={64}
+      >
         <View style={[styles.segments, { borderColor: theme.border, backgroundColor: theme.surface }]}>
           {presets.map((p) => {
             const selected = rawRange.from === p.from && rawRange.to === p.to;
@@ -61,6 +95,11 @@ export function DashboardToolbar({ presets = TIME_PRESETS }: { presets?: typeof 
               <Pressable
                 key={p.label}
                 onPress={() => setRawRange(p)}
+                onLayout={(e) => {
+                  const { x, width } = e.nativeEvent.layout;
+                  segmentsAt.current.set(p.label, { left: x, right: x + width });
+                  setLaidOut((n) => n + 1);
+                }}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 style={({ pressed }) => [styles.segment, selected && { backgroundColor: theme.accent }, pressed && { opacity: 0.7 }]}
