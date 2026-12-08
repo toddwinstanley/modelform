@@ -46,7 +46,7 @@ export interface PanelOption {
 /** Categories in the order the options pane lists them. */
 export const OPTION_CATEGORIES = ['Panel', 'Value', 'Legend', 'Graph styles', 'Axis', 'Table', 'Text', 'Standard options', 'Value mappings', 'Thresholds', 'Map'] as const;
 
-/** Units modelform formats specially; anything else formats as "short". `suffix:` and `prefix:` units take any text. */
+/** Units modelform formats specially; anything else formats as "short". `suffix:` and `prefix:` units take any text; `time:` a date format. */
 export const UNIT_CHOICES: { label: string; value: string }[] = [
   { label: 'Short', value: 'short' },
   { label: 'None', value: 'none' },
@@ -66,7 +66,10 @@ export const UNIT_CHOICES: { label: string; value: string }[] = [
   { label: 'Bytes', value: 'bytes' },
   { label: 'Yes / No', value: 'bool_yes_no' },
   { label: 'On / Off', value: 'bool_on_off' },
-  { label: 'Date', value: 'dateTimeAsIso' },
+  { label: 'Date (8 Dec 2026)', value: 'time:D MMM YYYY' },
+  { label: 'Date (2026-12-08)', value: 'time:YYYY-MM-DD' },
+  { label: 'Date and time', value: 'dateTimeAsLocal' },
+  { label: 'Date and time (ISO, UTC)', value: 'dateTimeAsIso' },
   { label: 'Time ago', value: 'dateTimeFromNow' },
 ];
 

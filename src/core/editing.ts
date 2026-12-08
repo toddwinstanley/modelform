@@ -184,7 +184,7 @@ export function setJsonValue(text: string, path: (string | number)[], value: unk
 
 /** Panel types an editor offers to add, by what they're for. */
 export const PANEL_TYPES = {
-  form: ['input-number', 'input-slider', 'input-select', 'input-toggle', 'input-rating', 'input-text', 'input-counter', 'input-duration', 'input-group', 'text', 'row'],
+  form: ['input-number', 'input-slider', 'input-select', 'input-toggle', 'input-rating', 'input-text', 'input-counter', 'input-duration', 'input-date', 'input-group', 'text', 'row'],
   dashboard: ['timeseries', 'barchart', 'stat', 'gauge', 'bargauge', 'piechart', 'table', 'text', 'row'],
 };
 

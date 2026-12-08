@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
-import { entriesSavedWith, formatClock, parseClockDigits, textSuggestions, type Entry, type InputPanel, type InputValue } from '../../core/inputs';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
+import { dayValue, entriesSavedWith, formatClock, formatDate, parseClockDigits, textSuggestions, type Entry, type InputPanel, type InputValue } from '../../core/inputs';
 import { unitFor } from '../../core/format';
 import { CONTROL_TEXT_MAX } from '../textScale';
 import { startOf } from '../../core/time';
 import { Chip } from '../Toolbar';
+import { Calendar } from '../TimeRangeSheet';
 import { useDashTheme } from '../theme';
 import { useLayout } from '../panels/common';
 import { DictationHint, MicButton, useDictation } from './Dictation';
@@ -38,6 +39,8 @@ export function InputPanelBody({ panel }: { panel: InputPanel }) {
       return <CounterInput panel={panel} />;
     case 'input-duration':
       return <DurationInput {...props} />;
+    case 'input-date':
+      return <DateInput {...props} />;
     default:
       return null;
   }
@@ -175,6 +178,82 @@ function DurationInput({ panel, value, onChange }: InputProps) {
         <MicButton dictation={dictation} title={panel.title} size={28} />
       </View>
       <DictationHint dictation={dictation} />
+    </View>
+  );
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * A day: the field opens a calendar, and Today and Yesterday set the common ones in one tap.
+ * Records noon of the day picked (see dateValue).
+ */
+function DateInput({ panel, value, onChange }: InputProps) {
+  const theme = useDashTheme();
+  const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const day = typeof value === 'number' ? value : null;
+  const [month, setMonth] = useState(() => new Date(day ?? now));
+  const today = dayValue(now);
+  const yesterday = dayValue(today - DAY_MS);
+  const view = useRef<ViewInstance>(null);
+  useFormField(view);
+  // A half-width card on a phone has room for the day alone; a bit wider, for Today beside it.
+  const [size, onLayout] = useLayout();
+  const chips = size.width === 0 || size.width >= 340 ? 2 : size.width >= 250 ? 1 : 0;
+  const show = () => {
+    const t = Date.now();
+    setNow(t);
+    setMonth(new Date(day ?? t));
+    setOpen(true);
+  };
+  const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+
+  return (
+    <View ref={view} style={styles.dateRow} onLayout={onLayout}>
+      <Pressable
+        onPress={show}
+        accessibilityRole="button"
+        accessibilityLabel={panel.title}
+        accessibilityValue={{ text: day == null ? 'Not set' : formatDate(day) }}
+        accessibilityHint="Opens a calendar"
+        style={({ pressed }) => [styles.dateField, { borderColor: theme.border, backgroundColor: pressed ? theme.grid : undefined }]}
+      >
+        <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} numberOfLines={1} style={[styles.dateText, { color: day == null ? theme.textMuted : theme.text }]}>
+          {day == null ? 'Pick a day' : formatDate(day)}
+        </Text>
+      </Pressable>
+      {chips >= 1 && <Chip label="Today" selected={day === today} onPress={() => onChange(day === today ? null : today)} />}
+      {chips >= 2 && <Chip label="Yesterday" selected={day === yesterday} onPress={() => onChange(day === yesterday ? null : yesterday)} />}
+      <Modal visible={open} transparent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.dateBackdrop} onPress={() => setOpen(false)} accessibilityLabel="Close calendar">
+          {/* Taps inside the card stay there rather than closing it. */}
+          <Pressable style={[styles.dateSheet, { backgroundColor: theme.background, borderColor: theme.border }]} onPress={() => {}} accessible={false}>
+            <Text style={[styles.dateSheetTitle, { color: theme.text }]}>{panel.title || 'Date'}</Text>
+            <Calendar
+              month={month}
+              onMonth={setMonth}
+              from={day}
+              to={day}
+              today={midnight(now)}
+              onPick={(d) => {
+                onChange(dayValue(d));
+                setOpen(false);
+              }}
+            />
+            <View style={styles.dateActions}>
+              {day != null && !panel.options.required ? (
+                <Pressable onPress={() => { onChange(null); setOpen(false); }} accessibilityRole="button" hitSlop={8}>
+                  <Text style={[styles.dateAction, { color: theme.danger }]}>Clear</Text>
+                </Pressable>
+              ) : <View />}
+              <Pressable onPress={() => setOpen(false)} accessibilityRole="button" hitSlop={8}>
+                <Text style={[styles.dateAction, { color: theme.accent }]}>Done</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -638,5 +717,13 @@ const styles = StyleSheet.create({
   scoreMinus: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   scoreMinusText: { fontSize: 26, fontWeight: '600' },
   scoreValue: { flex: 1, minWidth: 0, fontSize: 44, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'center' },
+  dateRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dateField: { flex: 1, minWidth: 0, height: 44, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, justifyContent: 'center' },
+  dateText: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  dateBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  dateSheet: { width: '100%', maxWidth: 420, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 10 },
+  dateSheetTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  dateActions: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6 },
+  dateAction: { fontSize: 16, fontWeight: '600' },
   scorePlus: { minWidth: 60, height: 60, paddingHorizontal: 14, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
 });

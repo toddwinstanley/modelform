@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
-import { formatClock, groupFields, isEmptyItem, type InputGroupPanel, type InputPanel, type InputValue } from '../../core/inputs';
+import { formatClock, formatDate, groupFields, isEmptyItem, type InputGroupPanel, type InputPanel, type InputValue } from '../../core/inputs';
 import { useDashTheme } from '../theme';
 import { InputFormContext, useInputForm, type FormGroup, type InputFormState } from './formContext';
 import { InputPanelBody } from './InputPanels';
@@ -17,6 +17,7 @@ function summaryText(f: InputPanel, v: InputValue | undefined): string | undefin
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return undefined;
   if (f.type === 'input-toggle') return v ? f.title || 'Yes' : undefined;
   if (f.type === 'input-duration' && typeof v === 'number') return formatClock(v);
+  if (f.type === 'input-date' && typeof v === 'number') return formatDate(v);
   if (f.type === 'input-select' && f.options.choices) {
     const label = (x: number | string) => f.options.choices!.find((c) => c.value === x)?.label ?? String(x);
     return Array.isArray(v) ? v.map(label).join(', ') : label(v as number | string);

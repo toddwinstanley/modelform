@@ -32,6 +32,7 @@ Forms hold input panels. Each records to a \`metric\` (lowercase words joined wi
 | input-text | free text | placeholder, suggest (offer earlier values) |
 | input-counter | taps that add up through the day, e.g. glasses of water: each tap saves an entry at once and it shows today's total. It only adds (no −), so for a score or anything that goes down, use input-number with display "score" | increment, unit |
 | input-duration | a length of time, recorded in seconds | placeholder |
+| input-date | a day picked on a calendar, e.g. when something was bought or is due; recorded as a time (noon that day) | default: "today" starts it on today |
 
 A form can set \`"localOnly": true\` (beside \`"kind"\`) to keep what it records on the device where it's recorded: it's never synced to an account, other devices or assistants. Use it only when asked, e.g. for a private journal.
 
@@ -61,7 +62,7 @@ Chart panels read the app's entries with \`"datasource": { "type": "modelform-lo
 | table | rows of values | 8 |
 | text | markdown notes: \`"options": { "content": "…" }\`, no targets | 3–4 |
 
-Units and ranges go in \`"fieldConfig": { "defaults": { "unit": "…", "min", "max", "decimals" } }\`. Units are Grafana's, e.g. "percent", "masskg", "lengthkm", "s", or "suffix: <text>" for anything else (\`"suffix: glasses"\`). Don't use trend, xychart or geomap panels.
+Units and ranges go in \`"fieldConfig": { "defaults": { "unit": "…", "min", "max", "decimals" } }\`. Units are Grafana's, e.g. "percent", "masskg", "lengthkm", "s", or "suffix: <text>" for anything else (\`"suffix: glasses"\`). An input-date's values show as dates with \`"time:D MMM YYYY"\` (8 Dec 2026) or \`"time:YYYY-MM-DD"\`, or as how long ago with \`"dateTimeFromNow"\` ("3 days ago", "in 5 days"), e.g. a stat with calcs ["lastNotNull"] for when something was last done. Don't use trend, xychart or geomap panels.
 
 Colors: \`"color": { "mode": "fixed", "fixedColor": "green" }\` gives a series one color; put it in an override (\`"overrides": [ { "matcher": { "id": "byName", "options": "<series name>" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } } ] } ]\`) to color one series of several, e.g. the Win and Loss series of a groupBy "text" chart. \`"color": { "mode": "thresholds" }\` with \`"thresholds": { "mode": "absolute", "steps": [ { "value": null, "color": "red" }, { "value": 1, "color": "green" } ] }\` colors each value by the step it reaches: every bar of a barchart, and the number of a stat, gauge, bargauge or table cell. Timeseries lines take only their series color.
 

@@ -153,6 +153,7 @@
             "input-text",
             "input-counter",
             "input-duration",
+            "input-date",
             "input-group"
           ]
         },
@@ -917,9 +918,13 @@
             {
               "type": "string",
               "const": "last"
+            },
+            {
+              "type": "string",
+              "const": "today"
             }
           ],
-          "description": "Initial value: a literal, or \"last\" to start from the most recent entry."
+          "description": "Initial value: a literal, or \"last\" to start from the most recent entry. input-date also takes \"today\", or a day as \"YYYY-MM-DD\"."
         },
         "record": {
           "type": "string",
@@ -1079,7 +1084,8 @@
         "input-rating",
         "input-text",
         "input-counter",
-        "input-duration"
+        "input-duration",
+        "input-date"
       ],
       "description": "Input forms reuse the dashboard format: a form is a dashboard whose panels have `input-*` types. Layout, rows and gridPos work exactly like visualization panels, so one layout engine (and one hot-reloadable JSON file) drives both tabs.\n\n  { \"type\": \"input-number\", \"title\": \"Weight\", \"gridPos\": {\"x\":0,\"y\":0,\"w\":12,\"h\":3},     \"options\": { \"metric\": \"weight\", \"unit\": \"kg\", \"step\": 0.1, \"default\": \"last\" } }"
     }
