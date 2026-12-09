@@ -961,11 +961,11 @@
             "changed",
             "always"
           ],
-          "description": "\"changed\" (the default) records the value only when it was edited before Save; \"always\" records it on every Save, so a default like \"last\" is kept with each save."
+          "description": "\"always\" records the value on every Save, so a default like \"last\" is kept with each save. \"changed\" records it only when it was edited before Save. Unset, it's \"always\" for a required input (Save needs its value, so the value shown is the one saved) and \"changed\" for the rest."
         },
         "required": {
           "type": "boolean",
-          "description": "Save waits until this has a value."
+          "description": "Save waits until this has a value, and records it on every Save unless `record` is \"changed\"."
         },
         "choices": {
           "type": "array",
