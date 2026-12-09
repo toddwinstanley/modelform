@@ -52,6 +52,8 @@ Chart panels read the app's entries with \`"datasource": { "type": "modelform-lo
 - \`groupBy\`: "text" for one series per text or choice value; \`{ "field": "<metric>" }\` for one series per value of another input saved at the same time (in an input-group, of the same item, e.g. weight per exercise).
 - \`alias\`: the series name. \`fillZero: false\` leaves empty buckets out.
 
+A target on a text input (or a select whose values aren't numbers) with no \`aggregate\` gives its text: a table column of it beside other targets, e.g. the beans of each shot, or a stat with \`"reduceOptions": { "calcs": ["lastNotNull"], "fields": "/.*/" }\` showing the latest one. Charts of numbers skip it. To count or split by text, use \`aggregate\` or \`groupBy\` as above.
+
 | type | use for | h |
 |---|---|---|
 | timeseries | values over time | 7–8 |
