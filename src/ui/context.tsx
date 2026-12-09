@@ -62,7 +62,7 @@ export interface DashboardProviderProps {
 export function DashboardProvider({ dashboard, resolve, refreshKey: externalKey = 0, onLink, initialVariables, onVariablesChange, children }: DashboardProviderProps) {
   const [rawRange, setRawRange] = useState(dashboard.time ?? { from: 'now-6h', to: 'now' });
   const [tick, setTick] = useState(0);
-  const vars = useDashboardVariables(dashboard, resolve, rawRange, initialVariables, onVariablesChange);
+  const vars = useDashboardVariables(dashboard, resolve, rawRange, tick + externalKey, initialVariables, onVariablesChange);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   const [pinned, setPinned] = useState<string | null>(null);
@@ -143,13 +143,14 @@ interface VariableState {
 
 /**
  * Variable values plus Grafana's refresh behaviour for query variables: run on load (and on
- * hot reload), again on time range change for `refresh: 2`, and for every variable that depends
+ * hot reload), again on time range change and on refresh for `refresh: 2`, and for every variable that depends
  * on one the user changes. Requests that arrive mid-run abort it and are merged into the next.
  */
 function useDashboardVariables(
   dashboard: Dashboard,
   resolve: DataSourceResolver | undefined,
   rawRange: { from: string; to: string },
+  refreshKey: number,
   initialVariables: VariableValues | undefined,
   onVariablesChange: ((values: VariableValues) => void) | undefined,
 ) {
@@ -221,6 +222,9 @@ function useDashboardVariables(
     schedule([...roots, ...variableDependents(dashboard, roots)]);
   }, [dashboard, schedule]);
 
+  // A new range, and every refresh (the refresh button, auto refresh, new data), re-run the variables
+  // that refresh on time range change, as Grafana's refresh does: a values() filter then lists what
+  // was just recorded.
   const mounted = useRef(false);
   useEffect(() => {
     if (!mounted.current) {
@@ -229,7 +233,7 @@ function useDashboardVariables(
     }
     const roots = refreshedVariables(dashboard, 'range');
     schedule([...roots, ...variableDependents(dashboard, roots)]);
-  }, [rawRange]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rawRange, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setVariable = useCallback(
     (name: string, value: string | string[]) => {
