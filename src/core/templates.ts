@@ -14,7 +14,7 @@ import { documentKind, inputPanels } from './inputs';
 import { prepareDashboard, type AppManifest, type Screen, type Tab } from './manifest';
 import { screenDocuments, tabIdFor } from './navigation';
 import type { Dashboard } from './schema';
-import { panelMetrics, renameMetrics } from './snippets';
+import { panelMetrics, renameMetrics, renameVariableMetrics, variableMetric } from './snippets';
 
 export const TEMPLATE_VERSION = 1;
 
@@ -40,7 +40,7 @@ export interface AppTemplate {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const allPanels = (d: Dashboard) => (d.panels ?? []).flatMap((p) => [p, ...(p.type === 'row' ? (p.panels ?? []) : [])]);
-const documentMetrics = (d: Dashboard) => [...new Set(allPanels(d).flatMap(panelMetrics))];
+const documentMetrics = (d: Dashboard) => [...new Set([...allPanels(d).flatMap(panelMetrics), ...(d.templating?.list ?? []).flatMap((v) => variableMetric(v) ?? [])])];
 const recordedBy = (d: Dashboard) => inputPanels(d).map((p) => p.options.metric);
 
 /** The template's metrics, worked out from its documents. */
@@ -222,7 +222,13 @@ export function applyTemplate(manifestText: string, paths: Iterable<string>, tem
     ids[doc.id] = id;
     // The new file states its kind, so the editor never has to guess it.
     const { kind: _kind, ...rest } = doc.dashboard;
-    const dashboard = { kind: doc.kind, ...rest, ...(options.metrics && { panels: renameMetrics(doc.dashboard.panels ?? [], options.metrics) }) };
+    const vars = rest.templating?.list;
+    const dashboard = {
+      kind: doc.kind,
+      ...rest,
+      ...(options.metrics && { panels: renameMetrics(doc.dashboard.panels ?? [], options.metrics) }),
+      ...(options.metrics && vars && { templating: { ...rest.templating, list: renameVariableMetrics(vars, options.metrics) } }),
+    };
     out[path] = JSON.stringify(dashboard, null, 2) + '\n';
     if (manifest.documents) edits.push({ path: ['documents', id], value: path });
     else {

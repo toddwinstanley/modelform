@@ -170,7 +170,7 @@ export function variableReferences(v: TemplateVariable, names: Iterable<string>)
   );
 }
 
-interface InterpolateContext {
+export interface InterpolateContext {
   values: VariableValues;
   /** Needed to expand All and for `:text`; without it All becomes `.*`. */
   info?: Record<string, VariableInfo>;
@@ -210,6 +210,30 @@ export function interpolate(text: string, ctx: InterpolateContext): string {
 
 function encodeFor(text: string, format: string | undefined, ctx: InterpolateContext): string {
   return ctx.urlEncode && format !== 'raw' ? encodeURIComponent(text) : text;
+}
+
+/**
+ * The values a list-valued key such as a local target's `where` value stands for. A string that's
+ * only a variable (`$track`, `${track}`, `[[track]]`) gives that variable's picked values as they
+ * are, `[ALL]` for All, rather than a formatted string, so values holding `|` or `,` survive. Any
+ * other string is interpolated into one value, and an array gives each element's values.
+ */
+export function interpolateValues(value: unknown, ctx: InterpolateContext): string[] {
+  if (Array.isArray(value)) return value.flatMap((v) => interpolateValues(v, ctx));
+  if (typeof value === 'number') return [String(value)];
+  if (typeof value !== 'string') return [];
+  const m = /^\s*(?:\$(\w+)|\$\{(\w+)\}|\[\[(\w+)\]\])\s*$/.exec(value);
+  const name = m && (m[1] ?? m[2] ?? m[3]);
+  if (name) {
+    const scoped = ctx.scoped?.[name];
+    const picked = scoped ? scoped.value : ctx.values[name];
+    if (picked != null) {
+      const list = Array.isArray(picked) ? picked : [picked];
+      return list.includes(ALL) ? [ALL] : list.filter((v) => v !== '');
+    }
+  }
+  const text = interpolate(value, ctx);
+  return text === '' ? [] : [text];
 }
 
 /** Grafana's `:queryparam` format: `var-name=a&var-name=b`, which is also how dashboard URLs carry variables. */

@@ -1,8 +1,9 @@
-import type { DataSource, QueryRequest } from './datasource';
+import type { DataSource, QueryRequest, VariableQueryRequest } from './datasource';
 import type { DataFrame } from './frame';
 import type { Entry, NewEntry } from './inputs';
 import type { DataSourceRef, Target } from './schema';
 import { addTime, parseDuration, startOf, type TimeUnit } from './time';
+import { ALL, type VarOption } from './variables';
 
 /**
  * A datasource over entries recorded by input forms. Reference it from a panel with
@@ -14,6 +15,10 @@ import { addTime, parseDuration, startOf, type TimeUnit } from './time';
  *   { "refId": "A", "metric": "sets-weight", "aggregate": "max", "bucket": "1w",
  *     "groupBy": { "field": "sets-exercise" } }                            one series per exercise
  *   { "refId": "A", "metric": "meal-calories", "aggregate": "sum", "bucket": "save" }  one point per save
+ *   { "refId": "A", "metric": "lap-time", "where": [{ "field": "track", "value": "$track" }] }  only laps at the picked track
+ *
+ * A `query` variable whose query is `values(<metric>)` lists the values recorded for that metric, for a
+ * `where` to filter by.
  */
 
 export const LOCAL_DATASOURCE_TYPE = 'modelform-local';
@@ -66,6 +71,24 @@ export interface LocalTarget extends Target {
   fill?: 'previous';
   /** Display name for the series. */
   alias?: string;
+  /**
+   * Keeps only entries saved with a matching value of another field (see WhereClause). Clauses are
+   * ANDed together. Applied before aggregation, so totals and counts are of the matching saves only.
+   */
+  where?: WhereClause[];
+}
+
+/**
+ * Keeps entries whose Save also recorded `field` with one of `value`'s values. Inside an
+ * input-group the item has to match too, unless either entry is outside the group (a whole-save
+ * field matches every item of its Save). A value is an entry's text, or its number as a string.
+ *
+ * `value` is usually a variable, `"$track"`: All, or nothing picked, turns the clause off, so saves
+ * without the field show too. A specific pick leaves out saves that never recorded the field.
+ */
+export interface WhereClause {
+  field: string;
+  value: string | string[];
 }
 
 export interface LocalDataSourceOptions {
@@ -86,21 +109,91 @@ export class LocalDataSource implements DataSource {
     // A target without a metric has nothing to read (a half-written config, say).
     const targets = (request.targets as LocalTarget[]).filter((t) => typeof t.metric === 'string' && t.metric);
     const entries = await this.store.list({
-      metrics: [...new Set(targets.flatMap((t) => [t.metric, groupField(t)]).filter((m): m is string => !!m))],
+      metrics: [...new Set(targets.flatMap((t) => [t.metric, groupField(t), ...whereClauses(t).map((w) => w.field)]).filter((m): m is string => !!m))],
       from: request.range.from,
       to: request.range.to,
     });
-    // fill: previous also needs the value in effect when the range starts.
-    const carried = targets.filter((t) => t.fill === 'previous' && (t.aggregate ?? 'none') === 'none' && !t.groupBy).map((t) => t.metric);
-    const before = carried.length ? await this.store.list({ metrics: [...new Set(carried)], to: request.range.from - 1 }) : [];
+    // fill: previous also needs the value in effect when the range starts (and, filtered, what was saved with it).
+    const carriedTargets = targets.filter((t) => t.fill === 'previous' && (t.aggregate ?? 'none') === 'none' && !t.groupBy);
+    const carried = carriedTargets.map((t) => t.metric);
+    const before = carried.length
+      ? await this.store.list({ metrics: [...new Set(carriedTargets.flatMap((t) => [t.metric, ...whereClauses(t).map((w) => w.field)]))], to: request.range.from - 1 })
+      : [];
     return targets.flatMap((t) => {
-      const own = entries.filter((e) => e.metric === t.metric);
-      const prior = carried.includes(t.metric) ? before.filter((e) => e.metric === t.metric && e.value != null).at(-1) : undefined;
+      const keep = whereFilter(whereClauses(t), entries);
+      const own = entries.filter((e) => e.metric === t.metric && keep(e));
+      let prior: Entry | undefined;
+      if (carried.includes(t.metric)) {
+        const keepBefore = whereFilter(whereClauses(t), before);
+        prior = before.filter((e) => e.metric === t.metric && e.value != null && keepBefore(e)).at(-1);
+      }
       const field = groupField(t);
       const siblings = field ? entries.filter((e) => e.metric === field) : undefined;
       return buildFrames(t, prior ? [prior, ...own] : own, request, this.options.label, siblings);
     });
   }
+
+  /**
+   * For a `query` variable whose query is `values(<metric>)`: the values recorded for that metric
+   * in the time range, most recently saved first, named by the `label` option. Other queries
+   * aren't run (null).
+   */
+  async variableOptions(request: VariableQueryRequest): Promise<VarOption[] | null> {
+    const metric = valuesQueryMetric(request.query);
+    if (!metric) return null;
+    const entries = await this.store.list({ metrics: [metric], from: request.range.from, to: request.range.to });
+    const seen = new Set<string>();
+    const out: VarOption[] = [];
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const value = entryKey(entries[i]);
+      if (value === undefined || seen.has(value)) continue;
+      seen.add(value);
+      out.push({ text: this.options.label?.(metric, value) ?? value, value });
+    }
+    return out;
+  }
+}
+
+/** The metric of a `values(<metric>)` variable query (a string, or `{ query }` as Grafana saves some), else undefined. */
+export function valuesQueryMetric(query: unknown): string | undefined {
+  const text = typeof query === 'string' ? query : typeof query === 'object' && query ? (query as { query?: unknown }).query : undefined;
+  const m = typeof text === 'string' ? /^\s*values\(\s*([^()\s]+)\s*\)\s*$/.exec(text) : null;
+  return m?.[1];
+}
+
+/** A target's `where` clauses that can apply: well formed, with something picked. All and empty picks are off. */
+export function whereClauses(target: LocalTarget): { field: string; values: string[] }[] {
+  if (!Array.isArray(target.where)) return [];
+  return target.where.flatMap((w) => {
+    if (!w || typeof w.field !== 'string' || !w.field) return [];
+    const raw: unknown[] = Array.isArray(w.value) ? w.value : [w.value];
+    const values = raw.filter((v) => (typeof v === 'string' && v !== '') || typeof v === 'number').map(String);
+    if (!values.length || values.includes(ALL)) return [];
+    return [{ field: w.field, values }];
+  });
+}
+
+/** Whether an entry passes every clause, judged by the clause fields' entries among `pool`. */
+function whereFilter(clauses: { field: string; values: string[] }[], pool: Entry[]): (e: Entry) => boolean {
+  if (!clauses.length) return () => true;
+  const tests = clauses.map(({ field, values }) => {
+    const wanted = new Set(values);
+    // Per Save, the items (null for a whole-save entry) that recorded a wanted value.
+    const matches = new Map<string, (number | null)[]>();
+    for (const s of pool) {
+      if (s.metric !== field) continue;
+      const key = entryKey(s);
+      if (key === undefined || !wanted.has(key)) continue;
+      const list = matches.get(saveOf(s)) ?? [];
+      list.push(s.item ?? null);
+      matches.set(saveOf(s), list);
+    }
+    return (e: Entry) => {
+      const items = matches.get(saveOf(e));
+      return !!items && (e.item == null || items.some((i) => i == null || i === e.item));
+    };
+  });
+  return (e) => tests.every((t) => t(e));
 }
 
 /** The metric a target splits its series by, for `groupBy: { field }`. */
@@ -114,6 +207,9 @@ const saveOf = (e: Entry) => e.save ?? `@${e.ts}`;
 
 /** Where an entry sits: its Save and, inside an input-group, its item. */
 const placeOf = (e: Entry) => `${saveOf(e)}#${e.item ?? ''}`;
+
+/** The value an entry is matched and grouped by: its text, or its number as a string. */
+const entryKey = (e: Entry): string | undefined => e.text ?? (e.value != null ? String(e.value) : undefined);
 
 export function buildFrames(
   target: LocalTarget,
@@ -131,7 +227,8 @@ export function buildFrames(
   const split = target.groupBy === 'text' || !!field;
   const groups = new Map<string | undefined, Entry[]>();
   for (const e of sorted) {
-    const key = target.groupBy === 'text' ? e.text ?? String(e.value) : field ? byPlace.get(placeOf(e)) : undefined;
+    // A field saved once for the whole Save (outside the group) names every item's series.
+    const key = target.groupBy === 'text' ? e.text ?? String(e.value) : field ? byPlace.get(placeOf(e)) ?? (e.item != null ? byPlace.get(`${saveOf(e)}#`) : undefined) : undefined;
     // Split by a field, an entry with nothing in that field belongs to no series.
     if (field && key === undefined) continue;
     groups.set(key, [...(groups.get(key) ?? []), e]);

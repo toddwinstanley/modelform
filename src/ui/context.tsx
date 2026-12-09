@@ -48,13 +48,21 @@ export interface DashboardProviderProps {
    * (see parseDashboardLink). Without it, links open with React Native's Linking.
    */
   onLink?: (link: ResolvedLink) => void;
+  /**
+   * Variable values to start from in place of the ones saved in the dashboard, e.g. the viewer's
+   * last picks. Names the dashboard doesn't have are ignored; a value that's no longer an option
+   * falls back as Grafana's selection rules say once query variables have run.
+   */
+  initialVariables?: VariableValues;
+  /** Called with every variable's value after the viewer picks one, e.g. to remember the picks. */
+  onVariablesChange?: (values: VariableValues) => void;
   children: ReactNode;
 }
 
-export function DashboardProvider({ dashboard, resolve, refreshKey: externalKey = 0, onLink, children }: DashboardProviderProps) {
+export function DashboardProvider({ dashboard, resolve, refreshKey: externalKey = 0, onLink, initialVariables, onVariablesChange, children }: DashboardProviderProps) {
   const [rawRange, setRawRange] = useState(dashboard.time ?? { from: 'now-6h', to: 'now' });
   const [tick, setTick] = useState(0);
-  const vars = useDashboardVariables(dashboard, resolve, rawRange);
+  const vars = useDashboardVariables(dashboard, resolve, rawRange, initialVariables, onVariablesChange);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   const [pinned, setPinned] = useState<string | null>(null);
@@ -138,8 +146,17 @@ interface VariableState {
  * hot reload), again on time range change for `refresh: 2`, and for every variable that depends
  * on one the user changes. Requests that arrive mid-run abort it and are merged into the next.
  */
-function useDashboardVariables(dashboard: Dashboard, resolve: DataSourceResolver | undefined, rawRange: { from: string; to: string }) {
-  const [state, setState] = useState<VariableState>(() => ({ values: initialVariableValues(dashboard), options: {}, errors: {} }));
+function useDashboardVariables(
+  dashboard: Dashboard,
+  resolve: DataSourceResolver | undefined,
+  rawRange: { from: string; to: string },
+  initialVariables: VariableValues | undefined,
+  onVariablesChange: ((values: VariableValues) => void) | undefined,
+) {
+  const [state, setState] = useState<VariableState>(() => ({ values: startingValues(dashboard, initialVariables), options: {}, errors: {} }));
+  const onChangeRef = useRef(onVariablesChange);
+  /** Set by a pick, so the values it leads to are reported (and not ones a variable query changed). */
+  const picked = useRef(false);
   const [resolving, setResolving] = useState(() => !!resolve && refreshedVariables(dashboard, 'load').length > 0);
   const [runKey, setRunKey] = useState(0);
   const pending = useRef(new Set<string>());
@@ -150,6 +167,7 @@ function useDashboardVariables(dashboard: Dashboard, resolve: DataSourceResolver
   useLayoutEffect(() => {
     stateRef.current = state;
     resolveRef.current = resolve;
+    onChangeRef.current = onVariablesChange;
   });
 
   const schedule = useCallback((names: Iterable<string>) => {
@@ -215,11 +233,19 @@ function useDashboardVariables(dashboard: Dashboard, resolve: DataSourceResolver
 
   const setVariable = useCallback(
     (name: string, value: string | string[]) => {
+      picked.current = true;
       setState((s) => ({ ...s, values: { ...s.values, [name]: value } }));
       schedule(variableDependents(dashboard, [name]));
     },
     [dashboard, schedule],
   );
+
+  // Told after the viewer's pick lands, with every value then: several quick picks each count.
+  useEffect(() => {
+    if (!picked.current) return;
+    picked.current = false;
+    onChangeRef.current?.(state.values);
+  }, [state.values]);
 
   const info = useMemo(() => variableInfo(dashboard, state.options), [dashboard, state.options]);
 
@@ -233,6 +259,18 @@ function useDashboardVariables(dashboard: Dashboard, resolve: DataSourceResolver
     }),
     [state.values, info, state.errors, resolving, setVariable],
   );
+}
+
+/** The dashboard's saved values, with `initial` laid over them for the variables it has (constants keep theirs). */
+function startingValues(dashboard: Dashboard, initial: VariableValues | undefined): VariableValues {
+  const values = initialVariableValues(dashboard);
+  if (!initial) return values;
+  for (const v of dashboard.templating?.list ?? []) {
+    const value = initial[v.name];
+    if (v.type === 'constant' || value == null) continue;
+    if (typeof value === 'string' || (Array.isArray(value) && value.every((x) => typeof x === 'string'))) values[v.name] = value;
+  }
+  return values;
 }
 
 export function useDashboard(): DashboardState {

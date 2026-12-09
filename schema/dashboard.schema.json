@@ -394,6 +394,35 @@
         "alias": {
           "type": "string",
           "description": "Display name for the series."
+        },
+        "where": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "value"
+            ]
+          },
+          "description": "The local datasource's filters (see LocalTarget): keep entries saved with `field` set to one of `value`, usually a variable such as `\"$track\"`."
         }
       },
       "required": [

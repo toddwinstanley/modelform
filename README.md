@@ -61,6 +61,11 @@ export function Weight() {
 `groupBy: { "field": metric }` makes one series per value of another input saved alongside (in an `input-group`,
 the same item's), and `bucket: "save"` one point per Save.
 
+To filter by another input's value, give the target `"where": [{ "field": "track", "value": "$track" }]` and the
+dashboard a `query` variable with `"query": "values(track)"`, which lists the values recorded in the time range.
+Only entries saved with a picked value are kept, before any aggregate. All turns the filter off. To start from a
+viewer's last picks, pass `initialVariables` to `DashboardProvider`, and save them from `onVariablesChange`.
+
 To chart a Grafana instance instead, use `new GrafanaDataSource(new GrafanaClient({ url, token }))` with a
 service-account token. Grafana runs the queries, so any of its datasources works.
 

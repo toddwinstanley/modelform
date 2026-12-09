@@ -67,6 +67,11 @@ export interface Target {
   metric?: string;
   /** Display name for the series. */
   alias?: string;
+  /**
+   * The local datasource's filters (see LocalTarget): keep entries saved with `field` set to one of
+   * `value`, usually a variable such as `"$track"`.
+   */
+  where?: { field: string; value: string | string[] }[];
   [key: string]: unknown;
 }
 

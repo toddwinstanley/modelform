@@ -90,6 +90,21 @@ To keep only some saves, add a \`filterByValue\` transformation after it, e.g. t
 - Matcher ids: greater, greaterOrEqual, lower, lowerOrEqual, equal, notEqual (\`"options": { "value": … }\`), range (\`{ "from", "to" }\`), regex (\`{ "value": "<pattern>" }\`), isNull, isNotNull. \`"type": "exclude"\` drops the matching rows instead; \`"match": "all"\` needs every filter to match.
 - It filters what the targets returned, after any aggregate, so it counts saves (or buckets), not totals per day.
 
+## Filters
+
+To let viewers narrow a dashboard to saves with some value of a field, e.g. laps at one track or sets of one exercise, add a filter: a variable listing the values recorded, and a \`where\` on each target it applies to.
+
+\`\`\`
+"templating": { "list": [ { "type": "query", "name": "track", "label": "Track", "datasource": { "type": "modelform-local" },
+  "query": "values(track)", "refresh": 2, "multi": true, "includeAll": true, "current": { "text": "All", "value": "$__all" } } ] },
+"targets": [ { "refId": "A", "metric": "lap-time", "aggregate": "min", "bucket": "1d", "where": [ { "field": "track", "value": "$track" } ] } ]
+\`\`\`
+
+- A \`where\` keeps the entries saved with that field set to a picked value (in an input-group, of the same item; a field outside the group matches every item of its save). It applies before any aggregate, so totals and counts are of the matching saves, unlike filterByValue.
+- Only fields on the same form as the target's metric can match. Several clauses must all match; several picked values match any.
+- All shows everything, saves without the field too. \`value\` can also be fixed text, e.g. \`"value": "bench-press"\`, to always show one value.
+- Select fields match by choice value, toggles by "1" or "0", numbers by the number.
+
 ## Live dashboards
 
 A panel shows a live form's current values, before Save, with \`"datasource": { "type": "modelform-live" }\` and targets \`{ "refId": "A", "form": "<form id>", "metric": "…" }\`. Each target gives one value: what that form shows now, from the most recently changed draft. With no game going there are none, so give stat panels \`"fieldConfig": { "defaults": { "noValue": "–" } }\`. A stat shows text (a team's name, from an input-text) when its \`"reduceOptions"\` has \`"fields": "/.*/"\`. The metric \`"$who"\` is whose draft it is (in a group). Use \`"graphMode": "none"\` on live stats, and \`"justifyMode": "center"\` for big centered numbers, as on a scoreboard.
