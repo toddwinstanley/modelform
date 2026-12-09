@@ -13,7 +13,8 @@ import { renameVariableInPanels } from './dashboardSettings';
 import { INPUT_GROUP, isFormPanelType, isInputType } from './inputs';
 import { GRID_COLUMNS, isRow } from './layout';
 import { nextPanelId, readingOrder, settleLayout } from './layoutEdit';
-import type { Dashboard, GridPos, Panel, TemplateVariable } from './schema';
+import type { Dashboard, GridPos, Panel, Target, TemplateVariable } from './schema';
+import { valuesQueryMetric } from './local';
 import { variableReferences } from './variables';
 
 export const SNIPPET_VERSION = 1;
@@ -46,8 +47,43 @@ export function panelMetrics(p: Panel): string[] {
   if (isInputType(p.type) && typeof p.options?.metric === 'string') found.push(p.options.metric);
   if (p.type === INPUT_GROUP && Array.isArray(p.options?.fields))
     for (const f of p.options.fields) if (typeof f?.options?.metric === 'string') found.push(f.options.metric);
-  for (const t of p.targets ?? []) if (typeof t.metric === 'string' && t.metric && !t.metric.startsWith('$')) found.push(t.metric);
-  return found;
+  for (const t of p.targets ?? []) {
+    for (const m of [t.metric, targetGroupField(t), ...targetWhereFields(t)]) if (typeof m === 'string' && m && !m.startsWith('$')) found.push(m);
+  }
+  return [...new Set(found)];
+}
+
+/** The metric a target's `groupBy: { field }` splits by. */
+const targetGroupField = (t: Target): string | undefined => {
+  const g = t.groupBy as { field?: unknown } | undefined;
+  return typeof g === 'object' && g && typeof g.field === 'string' ? g.field : undefined;
+};
+
+/** The metrics a target's `where` filters by. */
+const targetWhereFields = (t: Target): string[] => (Array.isArray(t.where) ? t.where.flatMap((w) => (typeof w?.field === 'string' ? [w.field] : [])) : []);
+
+/** A target with its metric, `groupBy` field and `where` fields renamed per `map`. */
+function renameTargetMetrics(t: Target, map: Record<string, string>): Target {
+  const to = (m: string) => map[m] ?? m;
+  let out = t;
+  if (typeof t.metric === 'string' && map[t.metric]) out = { ...out, metric: map[t.metric] };
+  const g = targetGroupField(t);
+  if (g && map[g]) out = { ...out, groupBy: { ...(t.groupBy as object), field: map[g] } };
+  if (targetWhereFields(t).some((m) => map[m])) out = { ...out, where: t.where!.map((w) => (typeof w?.field === 'string' && map[w.field] ? { ...w, field: to(w.field) } : w)) };
+  return out;
+}
+
+/** The metric a `values(<metric>)` variable lists, read by `where` filters. */
+export function variableMetric(v: TemplateVariable): string | undefined {
+  return v.type === 'query' ? valuesQueryMetric(v.query) : undefined;
+}
+
+/** `variables` with each `values(<metric>)` query's metric renamed per `map`. */
+export function renameVariableMetrics(variables: TemplateVariable[], map: Record<string, string>): TemplateVariable[] {
+  return variables.map((v) => {
+    const m = variableMetric(v);
+    return m && map[m] ? { ...v, query: `values(${map[m]})` } : v;
+  });
 }
 
 /** `panels` (and the panels inside rows) with every recorded or read metric renamed per `map`. */
@@ -61,7 +97,7 @@ export function renameMetrics(panels: Panel[], map: Record<string, string>): Pan
       const titleFrom = to(p.options.titleFrom);
       out = { ...out, options: { ...out.options, fields, ...(titleFrom !== undefined && { titleFrom }) } };
     }
-    if (p.targets?.some((t) => typeof t.metric === 'string' && map[t.metric])) out = { ...out, targets: p.targets.map((t) => (typeof t.metric === 'string' && map[t.metric] ? { ...t, metric: map[t.metric] } : t)) };
+    if (p.targets?.some((t) => [t.metric, targetGroupField(t), ...targetWhereFields(t)].some((m) => typeof m === 'string' && map[m]))) out = { ...out, targets: p.targets.map((t) => renameTargetMetrics(t, map)) };
     if (p.panels?.length) out = { ...out, panels: p.panels.map(rename) };
     return out;
   };
@@ -123,7 +159,7 @@ function snippetOf(panels: Panel[], available: TemplateVariable[]): PanelSnippet
     kind: all.some((p) => isFormPanelType(p.type)) ? 'form' : 'dashboard',
     panels: out,
     variables: available.filter((v) => used.has(v.name)),
-    metrics: [...new Set(all.flatMap(panelMetrics))],
+    metrics: [...new Set([...all.flatMap(panelMetrics), ...available.filter((v) => used.has(v.name)).flatMap((v) => variableMetric(v) ?? [])])],
   };
 }
 
