@@ -40,7 +40,7 @@ A form can set \`"saveLabel"\` (beside \`"kind"\`, at most 20 characters) to nam
 
 A form can set \`"live": true\` to share what it shows before Save while it's being filled in, e.g. a game's score as it's kept, so a dashboard open on another screen updates with each tap (see Live dashboards). Save records entries as usual and ends the draft. Not with \`localOnly\`.
 
-Any input (not counter) can also take \`required: true\`, \`default\` (a value, or \`"last"\` for the last one saved), and \`record: "always"\` to record its value on every save even when it wasn't changed.
+Any input (not counter) can also take \`required: true\`, \`default\` (a value, or \`"last"\` for the last one saved), and \`record: "always"\` to record its value on every save even when it wasn't changed. A default only fills the field in: left unchanged, nothing is recorded for it, so charts, tables, \`groupBy\` and filters find a value only on the saves where it was changed. Give \`record: "always"\` to a field with a default that describes every save and that dashboards split or filter by, e.g. the beans used, the track or the car.
 
 \`input-group\` repeats fields once per item, for things like the sets of a workout or the dishes of a meal. Give it \`h: 12\` and options \`{ "itemTitle": "Set", "titleFrom": "<a field's metric>", "start": 1 | "last", "min", "max", "fields": [ { "type": "input-…", "title", "span": 1–24, "options": { "metric", … } } ] }\`. Fields can be any input but input-counter.
 
@@ -102,6 +102,7 @@ To let viewers narrow a dashboard to saves with some value of a field, e.g. laps
 
 - A \`where\` keeps the entries saved with that field set to a picked value (in an input-group, of the same item; a field outside the group matches every item of its save). It applies before any aggregate, so totals and counts are of the matching saves, unlike filterByValue.
 - Only fields on the same form as the target's metric can match. Several clauses must all match; several picked values match any.
+- A save matches only if it recorded the field. If the field has a \`default\` (such as \`"last"\`), give it \`record: "always"\`, or saves where it was left unchanged won't match any pick.
 - All shows everything, saves without the field too. \`value\` can also be fixed text, e.g. \`"value": "bench-press"\`, to always show one value.
 - Select fields match by choice value, toggles by "1" or "0", numbers by the number.
 
