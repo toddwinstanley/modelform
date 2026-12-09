@@ -12,6 +12,7 @@ import {
   literalDefault,
   newSaveId,
   plainInputPanels,
+  recordsEverySave,
   sameSave,
   toEntries,
   type Entry,
@@ -159,8 +160,8 @@ let nextItemKey = 1;
 
 /**
  * A data entry form laid out from dashboard JSON with input-* panels. Edited values are
- * staged until Save, then recorded together at the chosen timestamp, along with any
- * `record: "always"` inputs. Counters record immediately on tap.
+ * staged until Save, then recorded together at the chosen timestamp, along with the inputs that
+ * record every Save (`record: "always"`, and required ones; see recordsEverySave). Counters record immediately on tap.
  */
 export function InputForm({
   dashboard,
@@ -332,9 +333,9 @@ export function InputForm({
 
   const dirty = Object.keys(edits).length + groups.reduce((n, g) => n + groupChanges(base[groupKey(g)] ?? [], groupEdits[groupKey(g)]), 0);
 
-  // Groups that record on this Save: all of them when editing, else those changed or with a field that always records.
+  // Groups that record on this Save: all of them when editing, else those changed or with a field that records every Save.
   const recordedGroups = useCallback(
-    () => groups.filter((g) => editing || groupKey(g) in groupEdits || groupFields(g).some((f) => f.options.record === 'always')),
+    () => groups.filter((g) => editing || groupKey(g) in groupEdits || groupFields(g).some((f) => recordsEverySave(f.options))),
     [groups, editing, groupEdits],
   );
 
@@ -353,7 +354,7 @@ export function InputForm({
     const saveId = editing?.find((e) => e.save)?.save ?? newSaveId();
     const entries = [
       ...panels
-        .filter((p) => editing || p.options.metric in edits || p.options.record === 'always')
+        .filter((p) => editing || p.options.metric in edits || recordsEverySave(p.options))
         .flatMap((p) => toEntries(p, state.value(p.options.metric), ts, { save: saveId })),
       ...recordedGroups().flatMap((g) => groupToEntries(g, itemsOf(g).map((i) => i.values), ts, saveId)),
     ];

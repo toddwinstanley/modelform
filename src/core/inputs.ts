@@ -49,11 +49,13 @@ export interface InputOptions {
    */
   default?: number | string | boolean | 'last' | 'today';
   /**
-   * "changed" (the default) records the value only when it was edited before Save;
-   * "always" records it on every Save, so a default like "last" is kept with each save.
+   * "always" records the value on every Save, so a default like "last" is kept with each save.
+   * "changed" records it only when it was edited before Save. Unset, it's "always" for a
+   * required input (Save needs its value, so the value shown is the one saved) and "changed"
+   * for the rest.
    */
   record?: 'changed' | 'always';
-  /** Save waits until this has a value. */
+  /** Save waits until this has a value, and records it on every Save unless `record` is "changed". */
   required?: boolean;
   /** input-select only. */
   choices?: InputChoice[];
@@ -357,6 +359,14 @@ export function sameSave(entry: Entry, candidates: Entry[]): Entry[] {
 }
 
 /** Why a value can't be saved as it is: empty when required, or outside a number input's min and max. */
+/**
+ * Whether an input records its value on every Save, edited or not: `record: "always"`, or a
+ * required input whose `record` isn't "changed".
+ */
+export function recordsEverySave(options: { record?: unknown; required?: unknown }): boolean {
+  return options.record === 'always' || (options.required === true && options.record !== 'changed');
+}
+
 export function inputProblem(panel: InputPanel, value: InputValue): string | undefined {
   const o = panel.options;
   const empty = value == null || value === '' || (Array.isArray(value) && !value.length);
