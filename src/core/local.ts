@@ -242,6 +242,19 @@ export function buildFrames(
   return [...groups].map(([group, rows]) => {
     let times: number[];
     let values: (number | null)[];
+    // A text field's points (free text, or a choice whose values aren't numbers) are its text: a table
+    // column of notes, or a stat of the latest one.
+    if (aggregate === 'none' && target.fill !== 'previous' && rows.length && rows.every((e) => e.value == null && e.text != null)) {
+      const display = group == null ? name : label?.(labelKey, group) ?? group;
+      return {
+        name,
+        refId: target.refId,
+        fields: [
+          { name: 'Time', type: 'time', values: rows.map((e) => e.ts) },
+          { name: display, type: 'string', values: rows.map((e) => e.text), labels: group != null ? { [labelKey]: group } : undefined, config: { displayName: display } },
+        ],
+      } satisfies DataFrame;
+    }
     if (aggregate === 'none') {
       const points = rows.filter((e) => target.fill !== 'previous' || e.value != null);
       times = points.map((e) => e.ts);
