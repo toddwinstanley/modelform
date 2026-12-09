@@ -1,5 +1,11 @@
 # @modelform/react-native
 
+## 0.24.2
+
+### Patch Changes
+
+- b208e06: Document guide: explain that a `default` only fills a field in (nothing is recorded unless it's changed or the field has `record: "always"`), and that a filter's field with a default needs `record: "always"` to match every save.
+
 ## 0.24.1
 
 ### Patch Changes
