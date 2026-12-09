@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import './render/dom';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import {
   ALL,
@@ -289,6 +289,42 @@ describe('remembered picks', () => {
     });
     await settle();
     expect(changes.at(-1)).toEqual({ track: ['laguna', 'sonoma'], k: 'saved' });
+    await view.unmount();
+  });
+});
+
+describe('values() filters on refresh', () => {
+  it('list a value recorded after the dashboard opened once it refreshes', async () => {
+    const store = new MemoryEntryStore(save(0, { track: 'laguna' }));
+    const ds = new LocalDataSource(store);
+    const dashboard: Dashboard = {
+      title: 'D',
+      time: { from: 'now-1y', to: 'now' },
+      templating: { list: [{ type: 'query', name: 'track', query: 'values(track)', datasource: { type: 'modelform-local' }, refresh: 2, multi: true, includeAll: true }] },
+      panels: [],
+    };
+    let state: ReturnType<typeof useDashboard> | undefined;
+    const Probe = () => {
+      state = useDashboard();
+      return null;
+    };
+    let bump: () => void = () => {};
+    const Host = () => {
+      const [key, setKey] = useState(0);
+      bump = () => setKey((k) => k + 1);
+      return (
+        <DashboardProvider dashboard={dashboard} resolve={() => ds} refreshKey={key}>
+          <Probe />
+        </DashboardProvider>
+      );
+    };
+    const view = await render(<Host />);
+    await settle();
+    expect(state!.variableInfo.track.options.map((o) => o.value)).toEqual(['laguna']);
+    await store.add(save(1, { track: 'sonoma' }));
+    await act(async () => bump());
+    await settle();
+    expect(state!.variableInfo.track.options.map((o) => o.value)).toEqual(['sonoma', 'laguna']);
     await view.unmount();
   });
 });
