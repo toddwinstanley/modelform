@@ -328,3 +328,39 @@ describe('values() filters on refresh', () => {
     await view.unmount();
   });
 });
+
+describe('values() filters with nothing recorded', () => {
+  it('keep a remembered pick until values arrive, then follow the usual rules', async () => {
+    const store = new MemoryEntryStore();
+    const ds = new LocalDataSource(store);
+    const dashboard: Dashboard = {
+      title: 'D',
+      time: { from: 'now-1y', to: 'now' },
+      templating: { list: [{ type: 'query', name: 'track', query: 'values(track)', datasource: { type: 'modelform-local' }, refresh: 2, multi: true, includeAll: true }] },
+      panels: [],
+    };
+    let state: ReturnType<typeof useDashboard> | undefined;
+    const Probe = () => {
+      state = useDashboard();
+      return null;
+    };
+    let bump: () => void = () => {};
+    const Host = () => {
+      const [key, setKey] = useState(0);
+      bump = () => setKey((k) => k + 1);
+      return (
+        <DashboardProvider dashboard={dashboard} resolve={() => ds} refreshKey={key} initialVariables={{ track: ['sonoma'] }}>
+          <Probe />
+        </DashboardProvider>
+      );
+    };
+    const view = await render(<Host />);
+    await settle();
+    expect(state!.variables.track).toEqual(['sonoma']);
+    await store.add([...save(0, { track: 'laguna' }), ...save(1, { track: 'sonoma' })]);
+    await act(async () => bump());
+    await settle();
+    expect(state!.variables.track).toEqual(['sonoma']);
+    await view.unmount();
+  });
+});

@@ -1,3 +1,4 @@
+import { valuesQueryMetric } from './local';
 import { normalizeRef, type DataSourceResolver } from './datasource';
 import type { Dashboard, TemplateVariable } from './schema';
 import type { TimeRange } from './time';
@@ -112,6 +113,9 @@ export async function resolveVariables(dashboard: Dashboard, opts: ResolveOption
     if (!raw) continue;
 
     options[v.name] = refineOptions(v, raw);
+    // A values() filter with nothing recorded yet (entries still syncing in, or none in the range) keeps
+    // its pick, so a remembered one isn't lost before the entries arrive.
+    if (!options[v.name].length && valuesQueryMetric(v.query) && values[v.name] != null) continue;
     values[v.name] = selectValue(v, values[v.name], options[v.name]);
   }
 
