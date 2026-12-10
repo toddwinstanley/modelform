@@ -59,8 +59,9 @@ export interface InputFormProps {
   beforeSave?(ts: number): Promise<NewEntry[] | null>;
   /**
    * The entries of an earlier Save, to edit it. The form starts from their values (inputs
-   * without one start empty, not from defaults), and Save records every input again at
-   * their timestamp in place of them.
+   * without one start empty, not from defaults), and Save records every input again in place
+   * of them, at their timestamp or the time picked in the "Recording for" bar (a changed time
+   * counts as a change to save).
    */
   editing?: Entry[];
   /**
@@ -197,7 +198,10 @@ export function InputForm({
   const [last, setLast] = useState<Record<string, GroupItem[]>>({});
   // Groups the user has changed, keyed by groupKey. Untouched groups show their base items.
   const [groupEdits, setGroupEdits] = useState<Record<string, HeldItem[]>>({});
-  const [entryTime, setEntryTime] = useState<EntryTime>(NOW);
+  // Editing starts from the Save's own time.
+  const editedAt = editing?.[0]?.ts;
+  const startTime = useMemo<EntryTime>(() => (editedAt !== undefined ? { at: editedAt } : NOW), [editedAt]);
+  const [entryTime, setEntryTime] = useState<EntryTime>(startTime);
   const [status, setStatus] = useState<string | null>(null);
   // After a Save is refused, every problem shows; before it, only those of values being edited.
   const [checked, setChecked] = useState(false);
@@ -332,7 +336,8 @@ export function InputForm({
 
   const voice = useVoiceFill({ speech, lang: speechLang, filler, form: fillable, onFilled, onError: showVoiceFailure });
 
-  const dirty = Object.keys(edits).length + groups.reduce((n, g) => n + groupChanges(base[groupKey(g)] ?? [], groupEdits[groupKey(g)]), 0);
+  const timeChanged = editedAt !== undefined && header === undefined && !('at' in entryTime && entryTime.at === editedAt);
+  const dirty = Object.keys(edits).length + (timeChanged ? 1 : 0) + groups.reduce((n, g) => n + groupChanges(base[groupKey(g)] ?? [], groupEdits[groupKey(g)]), 0);
 
   // Groups that record on this Save: all of them when editing, else those changed or with a field that records every Save.
   const recordedGroups = useCallback(
@@ -351,7 +356,7 @@ export function InputForm({
       setStatus(problems.length === 1 ? `Can’t save. ${problems[0]}` : `Can’t save: ${problems.length} fields need fixing`);
       return;
     }
-    const ts = editing?.[0]?.ts ?? (header !== undefined ? (timestamp?.() ?? Date.now()) : entryTimestamp(entryTime));
+    const ts = header !== undefined ? (editedAt ?? timestamp?.() ?? Date.now()) : entryTimestamp(entryTime);
     const saveId = editing?.find((e) => e.save)?.save ?? newSaveId();
     const entries = [
       ...panels
@@ -368,11 +373,11 @@ export function InputForm({
     setGroupEdits({});
     setChecked(false);
     clearFill();
-    setEntryTime(NOW);
+    setEntryTime(editing ? { at: ts } : NOW);
     const savedText = `Saved ${added.length} ${added.length === 1 ? 'value' : 'values'}`;
     setStatus(saveLabel ? `${saveLabel}: ${savedText.charAt(0).toLowerCase()}${savedText.slice(1)}` : savedText);
     onSaved?.(added.length, added);
-  }, [panels, edits, state, entryTime, store, onSaved, header, timestamp, beforeSave, editing, recordedGroups, itemsOf, saveLabel]);
+  }, [panels, edits, state, entryTime, store, onSaved, header, timestamp, beforeSave, editing, editedAt, recordedGroups, itemsOf, saveLabel]);
 
   const keyboardShown = useKeyboardShown();
   const fieldOrder = useFormFieldOrder();
@@ -441,6 +446,8 @@ export function InputForm({
                       setChecked(false);
                       clearFill();
                       setStatus(null);
+                      // An edited Save's time goes back to its own; a new one's stays where it was put.
+                      if (editing) setEntryTime(startTime);
                     }}
                     style={styles.secondary}
                     accessibilityRole="button"
