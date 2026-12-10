@@ -1,5 +1,11 @@
 # @modelform/react-native
 
+## 0.27.1
+
+### Patch Changes
+
+- 9e6b02a: Editing a Save (`editing`) shows its time in the "Recording for" bar, where −1h and Custom can move it. A changed time counts as a change to save, and Discard puts it back.
+
 ## 0.27.0
 
 ### Minor Changes
