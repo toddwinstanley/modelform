@@ -33,6 +33,7 @@ import { CONTROL_TEXT_MAX } from '../textScale';
 import { webSpeechRecognizer, type SpeechRecognizer } from '../speech';
 import { useDashTheme } from '../theme';
 import { MicButton } from './Dictation';
+import { EntryTimePicker, entryTimestamp, NOW, type EntryTime } from './EntryTime';
 import { groupKey, InputFormContext, type FormGroup, type InputFormState } from './formContext';
 import { FormFieldsContext, useFormFieldOrder } from './formFields';
 import { useVoiceFill } from './VoiceFill';
@@ -196,7 +197,7 @@ export function InputForm({
   const [last, setLast] = useState<Record<string, GroupItem[]>>({});
   // Groups the user has changed, keyed by groupKey. Untouched groups show their base items.
   const [groupEdits, setGroupEdits] = useState<Record<string, HeldItem[]>>({});
-  const [offsetMs, setOffsetMs] = useState(0);
+  const [entryTime, setEntryTime] = useState<EntryTime>(NOW);
   const [status, setStatus] = useState<string | null>(null);
   // After a Save is refused, every problem shows; before it, only those of values being edited.
   const [checked, setChecked] = useState(false);
@@ -350,7 +351,7 @@ export function InputForm({
       setStatus(problems.length === 1 ? `Can’t save. ${problems[0]}` : `Can’t save: ${problems.length} fields need fixing`);
       return;
     }
-    const ts = editing?.[0]?.ts ?? (header !== undefined ? (timestamp?.() ?? Date.now()) : Date.now() + offsetMs);
+    const ts = editing?.[0]?.ts ?? (header !== undefined ? (timestamp?.() ?? Date.now()) : entryTimestamp(entryTime));
     const saveId = editing?.find((e) => e.save)?.save ?? newSaveId();
     const entries = [
       ...panels
@@ -367,11 +368,11 @@ export function InputForm({
     setGroupEdits({});
     setChecked(false);
     clearFill();
-    setOffsetMs(0);
+    setEntryTime(NOW);
     const savedText = `Saved ${added.length} ${added.length === 1 ? 'value' : 'values'}`;
     setStatus(saveLabel ? `${saveLabel}: ${savedText.charAt(0).toLowerCase()}${savedText.slice(1)}` : savedText);
     onSaved?.(added.length, added);
-  }, [panels, edits, state, offsetMs, store, onSaved, header, timestamp, beforeSave, editing, recordedGroups, itemsOf, saveLabel]);
+  }, [panels, edits, state, entryTime, store, onSaved, header, timestamp, beforeSave, editing, recordedGroups, itemsOf, saveLabel]);
 
   const keyboardShown = useKeyboardShown();
   const fieldOrder = useFormFieldOrder();
@@ -387,7 +388,7 @@ export function InputForm({
       <FormFieldsContext.Provider value={fieldOrder}>
         <DashboardProvider dashboard={dashboard}>
           <DashboardView
-            header={header !== undefined ? header : <TimestampPicker offsetMs={offsetMs} onChange={setOffsetMs} />}
+            header={header !== undefined ? header : <EntryTimePicker value={entryTime} onChange={setEntryTime} />}
             footer={
               <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
                 {/* Number pads have no return key, and on a small phone the keyboard covers the tab bar: while it's up, the
@@ -545,52 +546,6 @@ async function replace(store: EntryStore, ids: string[], entries: NewEntry[]): P
 
 /** Width the save bar's status needs at the normal text size ("1 unsaved / change" on two lines), scaled with the text. */
 const STATUS_MIN_W = 64;
-const HOUR = 3_600_000;
-
-function TimestampPicker({ offsetMs, onChange }: { offsetMs: number; onChange(ms: number): void }) {
-  const theme = useDashTheme();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-  const when = new Date(now + offsetMs);
-  const step = (ms: number) => () => onChange(Math.min(0, offsetMs + ms));
-
-  return (
-    <View style={[styles.when, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-      <View style={styles.whenText}>
-        <Text style={[styles.whenLabel, { color: theme.textMuted }]} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
-          Recording for
-        </Text>
-        <Text style={[styles.whenValue, { color: theme.text }]} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
-          {offsetMs === 0
-            ? 'Now'
-            : when.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-        </Text>
-      </View>
-      {[
-        ['−1d', -24 * HOUR],
-        ['−1h', -HOUR],
-        ['+1h', HOUR],
-      ].map(([label, ms]) => (
-        <Pressable key={label} onPress={step(ms as number)} style={[styles.stepBtn, { borderColor: theme.border }]} accessibilityRole="button">
-          <Text style={{ color: theme.text, fontSize: 13 }} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
-            {label}
-          </Text>
-        </Pressable>
-      ))}
-      {offsetMs !== 0 && (
-        <Pressable onPress={() => onChange(0)} style={[styles.stepBtn, { borderColor: theme.accent }]} accessibilityRole="button">
-          <Text style={{ color: theme.accent, fontSize: 13, fontWeight: '600' }} maxFontSizeMultiplier={CONTROL_TEXT_MAX}>
-            Now
-          </Text>
-        </Pressable>
-      )}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   footer: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 12, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
   // Doesn't shrink below its basis: the bar wraps instead.
@@ -598,12 +553,6 @@ const styles = StyleSheet.create({
   secondary: { paddingHorizontal: 8, paddingVertical: 10 },
   save: { paddingHorizontal: 22, paddingVertical: 10, borderRadius: 8 },
   saveText: { color: '#fff', fontWeight: '600', fontSize: 15 },
-  // The step buttons wrap below the label when Larger Text leaves no room beside it.
-  when: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: 12, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  whenText: { flexGrow: 1, flexShrink: 1, minWidth: 120 },
-  whenLabel: { fontSize: 11 },
-  whenValue: { fontSize: 15, fontWeight: '600' },
-  stepBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, borderWidth: 1 },
 });
 
 /** Whether the on-screen keyboard is up. iOS says so as it starts to move; Android only once it has. */
