@@ -112,3 +112,28 @@ describe('entry time', () => {
     expect(view.el.textContent).toContain('Now');
   });
 });
+
+describe('entry time when editing a save', () => {
+  const at = new Date(2026, 0, 5, 9, 30).getTime();
+
+  it('shows the save’s time, and −1h alone is a change that moves it', async () => {
+    const store = new MemoryEntryStore([{ metric: 'weight', ts: at, value: 80, text: null }]);
+    const editing = await store.list({ metrics: ['weight'] });
+    const view = await render(<InputForm dashboard={form} store={store} editing={editing} />);
+    expect(view.el.textContent).not.toContain('Recording forNow');
+    expect(view.el.textContent).toContain('Nothing to save');
+    await press(byText('−1h'));
+    expect(view.el.textContent).toContain('1 unsaved change');
+    await press(byText('Save'));
+    expect((await store.list({ metrics: ['weight'] })).map(({ ts, value }) => ({ ts, value }))).toEqual([{ ts: at - HOUR, value: 80 }]);
+  });
+
+  it('Discard puts the time back', async () => {
+    const store = new MemoryEntryStore([{ metric: 'weight', ts: at, value: 80, text: null }]);
+    const editing = await store.list({ metrics: ['weight'] });
+    const view = await render(<InputForm dashboard={form} store={store} editing={editing} />);
+    await press(byText('−1h'));
+    await press(byText('Discard'));
+    expect(view.el.textContent).toContain('Nothing to save');
+  });
+});
