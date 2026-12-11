@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fillHints, type FillForm, type FillResult, type FormFiller } from '../../core/formFill';
+import { countMentions } from '../../core/ruleFill';
 import type { DictationSession, SpeechRecognizer } from '../speech';
 import { claimListening, stopListening } from './Dictation';
 
@@ -11,6 +12,8 @@ export interface VoiceFill {
   filling: boolean;
   /** What's being heard while listening. */
   heard: string | null;
+  /** While listening: how often each counter's name has been said so far, by metric. */
+  counting: Record<string, number>;
   toggle(): void;
 }
 
@@ -19,15 +22,19 @@ interface Options {
   lang?: string;
   filler: FormFiller | null | undefined;
   form: FillForm;
-  /** What was said, and what the filler made of it. */
-  onFilled(result: FillResult, said: string): void;
+  /**
+   * What was said, what the filler made of it, and how many times each counter's name was said
+   * (by metric; counters not mentioned are left out).
+   */
+  onFilled(result: FillResult, said: string, counts: Record<string, number>): void;
   /** Something went wrong (no microphone, say), in words to show the user. */
   onError(message: string): void;
 }
 
 /**
  * Filling the whole form from one thing said: listens until stopped (pauses and all), hands the
- * transcript to the filler, and passes its result on for the form to show for review.
+ * transcript to the filler, and passes its result on for the form to show for review, with how
+ * many times each counter was named.
  */
 export function useVoiceFill({ speech, lang, filler, form, onFilled, onError }: Options): VoiceFill {
   const [on, setOn] = useState(false);
@@ -52,16 +59,20 @@ export function useVoiceFill({ speech, lang, filler, form, onFilled, onError }: 
   const fill = async (said: string) => {
     const { form: f, filler: run } = latest.current;
     if (!run) return;
-    setFilling(true);
-    let result: FillResult;
-    try {
-      result = await run(f, said);
-    } catch {
-      result = { values: {}, problems: [{ key: '', problem: 'Couldn’t fill the form' }] };
+    // Counted by rules, never by the filler, so the counts are exact.
+    const counts = countMentions(f, said);
+    let result: FillResult = { values: {}, problems: [] };
+    if (f.fields.length) {
+      setFilling(true);
+      try {
+        result = await run(f, said);
+      } catch {
+        result = { values: {}, problems: [{ key: '', problem: 'Couldn’t fill the form' }] };
+      }
+      if (!alive.current) return;
+      setFilling(false);
     }
-    if (!alive.current) return;
-    setFilling(false);
-    latest.current.onFilled(result, said);
+    latest.current.onFilled(result, said, counts);
   };
 
   const toggle = () => {
@@ -106,5 +117,7 @@ export function useVoiceFill({ speech, lang, filler, form, onFilled, onError }: 
     }
   };
 
-  return { available: !!speech && !!filler && form.fields.length > 0, listening: on, filling, heard, toggle };
+  const counting = useMemo(() => (on && heard ? countMentions(form, heard) : {}), [on, heard, form]);
+
+  return { available: !!speech && !!filler && form.fields.length + form.counters.length > 0, listening: on, filling, heard, counting, toggle };
 }

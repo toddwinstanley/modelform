@@ -23,7 +23,7 @@ import {
   type InputValue,
   type NewEntry,
 } from '../../core/inputs';
-import { fillForm, type FillResult, type FormFiller } from '../../core/formFill';
+import { fillForm, type FillCounter, type FillResult, type FormFiller } from '../../core/formFill';
 import { ruleFiller } from '../../core/ruleFill';
 import type { EntryStore } from '../../core/local';
 import type { Dashboard } from '../../core/schema';
@@ -97,6 +97,16 @@ export interface FormDraft {
   values: Record<string, InputValue>;
   /** Only the inputs that were changed. */
   edits: Record<string, InputValue>;
+}
+
+/** "4 to Laps" (or "Laps +4", with ' +') for each counter counted, in the form's order. */
+function describeCounts(counters: FillCounter[], counts: Record<string, number>, join: ' to ' | ' +'): string[] {
+  return counters
+    .filter((c) => counts[c.key] > 0)
+    .map((c) => {
+      const n = counts[c.key] * c.increment;
+      return join === ' to ' ? `${n} to ${c.label}` : `${c.label} +${n}`;
+    });
 }
 
 /** The form's own text for its Save button, if it has usable text. */
@@ -209,6 +219,8 @@ export function InputForm({
   const [filled, setFilled] = useState<Record<string, true>>({});
   // The edits from before the last voice fill, while it can still be undone.
   const [beforeFill, setBeforeFill] = useState<Record<string, InputValue> | null>(null);
+  // The entries the last voice session counted, while they can still be undone.
+  const [counted, setCounted] = useState<Entry[] | null>(null);
   const fillable = useMemo(() => fillForm(dashboard, choices), [dashboard, choices]);
 
   // Reloads as the store changes, so "last" follows each save.
@@ -259,6 +271,7 @@ export function InputForm({
           return rest;
         });
         setBeforeFill(null);
+        setCounted(null);
       },
       isDirty: (m) => m in edits,
       filled: (m) => m in filled,
@@ -305,6 +318,7 @@ export function InputForm({
   const clearFill = () => {
     setFilled({});
     setBeforeFill(null);
+    setCounted(null);
   };
 
   // A voice fill that failed ("Didn’t hear anything") says so in the footer until the next edit. Once the keyboard
@@ -316,22 +330,37 @@ export function InputForm({
   }, []);
 
   const onFilled = useCallback(
-    (result: FillResult, said: string) => {
+    async (result: FillResult, said: string, counts: Record<string, number>) => {
       const keys = Object.keys(result.values);
       const label = (key: string) => fillable.fields.find((f) => f.key === key)?.label ?? key;
       const problem = result.problems[0];
       const problemText = problem ? (problem.key ? `${label(problem.key)}: ${problem.problem.charAt(0).toLowerCase()}${problem.problem.slice(1)}` : problem.problem) : '';
+      // Counters record when counted, as a tap does: one entry per mention, now. Undo takes them back.
+      const countedKeys = fillable.counters.filter((c) => counts[c.key] > 0);
+      let added: Entry[] = [];
+      if (countedKeys.length) {
+        const now = Date.now();
+        added = await store.add(countedKeys.flatMap((c) => Array.from({ length: counts[c.key] }, () => ({ metric: c.key, ts: now, value: c.increment, text: null }))));
+      }
+      const addedText = countedKeys.length ? `Added ${describeCounts(fillable.counters, counts, ' to ').join(', ')}` : '';
       if (!keys.length) {
-        showVoiceFailure(problem ? `Couldn’t fill. ${problemText}` : `Didn’t catch any fields in “${said}”`);
+        if (countedKeys.length) {
+          setCounted(added);
+          setBeforeFill(null);
+          setStatus(addedText);
+          return;
+        }
+        showVoiceFailure(problem ? `Couldn’t fill. ${problemText}` : `Didn’t catch any ${fillable.fields.length ? 'fields' : 'counters’ names'} in “${said}”`);
         return;
       }
+      setCounted(added.length ? added : null);
       setBeforeFill(edits);
       setEdits({ ...edits, ...result.values });
       setFilled(Object.fromEntries(keys.map((k) => [k, true as const])));
       const more = result.problems.length > 1 ? ` (+${result.problems.length - 1} more)` : '';
-      setStatus(`Filled ${keys.length} ${keys.length === 1 ? 'field' : 'fields'}. Check, then Save${problem ? `. ${problemText}${more}` : ''}`);
+      setStatus(`${addedText ? `${addedText}. ` : ''}Filled ${keys.length} ${keys.length === 1 ? 'field' : 'fields'}. Check, then Save${problem ? `. ${problemText}${more}` : ''}`);
     },
-    [fillable, edits, showVoiceFailure],
+    [fillable, edits, showVoiceFailure, store],
   );
 
   const voice = useVoiceFill({ speech, lang: speechLang, filler, form: fillable, onFilled, onError: showVoiceFailure });
@@ -418,18 +447,22 @@ export function InputForm({
                 >
                   {voice.listening
                     ? voice.heard
-                      ? `“${voice.heard}”`
-                      : 'Listening… say each field’s name and its value, then tap to stop'
+                      ? [...describeCounts(fillable.counters, voice.counting, ' +'), `“${voice.heard}”`].join(' · ')
+                      : fillable.fields.length
+                        ? `Listening… say each field’s name and its value${fillable.counters.length ? ', or a counter’s name to count it' : ''}, then tap to stop`
+                        : 'Listening… say a counter’s name each time to count it, then tap to stop'
                     : voice.filling
                       ? 'Filling…'
                       : (status ?? (dirty ? `${dirty} unsaved ${dirty === 1 ? 'change' : 'changes'}` : 'Nothing to save'))}
                 </Text>
-                {beforeFill && (
+                {(beforeFill || counted) && (
                   <Pressable
                     onPress={() => {
-                      setEdits(beforeFill);
+                      if (beforeFill) setEdits(beforeFill);
+                      const undo = counted ?? [];
                       clearFill();
                       setStatus(null);
+                      void Promise.all(undo.map((e) => store.remove(e.id)));
                     }}
                     style={styles.secondary}
                     accessibilityRole="button"
@@ -437,7 +470,7 @@ export function InputForm({
                     <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ color: theme.textSecondary, fontWeight: '500' }}>Undo</Text>
                   </Pressable>
                 )}
-                {dirty > 0 && !beforeFill && !typing && (
+                {dirty > 0 && !beforeFill && !counted && !typing && (
                   <Pressable
                     onPress={() => {
                       endReason.current = 'discarded';

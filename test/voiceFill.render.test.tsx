@@ -196,3 +196,71 @@ describe('the footer while the keyboard is up', () => {
     await view.unmount();
   });
 });
+
+describe('counting by voice', () => {
+  const track: Dashboard = {
+    title: 'Track day',
+    panels: [
+      at(0, { type: 'input-counter', title: 'Laps', options: { metric: 'laps' } }),
+      at(3, { type: 'input-counter', title: 'Offs', options: { metric: 'offs', increment: 2 } }),
+    ],
+  };
+  const total = async (store: MemoryEntryStore, metric: string) => (await store.list({ metrics: [metric] })).reduce((n, e) => n + (e.value ?? 0), 0);
+
+  it('offers the microphone on a form with only counters, counts each name said, and records it when stopped', async () => {
+    const store = new MemoryEntryStore();
+    const { speech, started, hear } = fakeRecognizer();
+    const view = await render(<InputForm dashboard={track} store={store} speech={speech} />);
+
+    await tap(button(view.el, 'Fill the form by voice')!);
+    expect(started.at(-1)).toMatchObject({ hints: ['Laps', 'Offs'] });
+    expect(view.el.textContent).toContain('say a counter’s name each time to count it');
+    await hear('lap lap off lap');
+    // Running counts while listening; nothing recorded yet.
+    expect(view.el.textContent).toContain('Laps +3 · Offs +2 · “lap lap off lap”');
+    expect(await store.list({ metrics: ['laps', 'offs'] })).toEqual([]);
+
+    await tap(button(view.el, 'Stop dictating')!);
+    // One entry per mention, each the counter's increment, recorded at once.
+    expect((await store.list({ metrics: ['laps'] })).length).toBe(3);
+    expect(await total(store, 'offs')).toBe(2);
+    expect(view.el.textContent).toContain('Added 3 to Laps, 2 to Offs');
+
+    await tap(button(view.el, 'Undo')!);
+    expect(await store.list({ metrics: ['laps', 'offs'] })).toEqual([]);
+    expect(button(view.el, 'Undo')).toBeNull();
+    await view.unmount();
+  });
+
+  it('counts alongside filling the other fields, which still wait for Save', async () => {
+    const store = new MemoryEntryStore();
+    const { speech, hear } = fakeRecognizer();
+    const mixed: Dashboard = { title: 'Mixed', panels: [...form.panels, at(9, { type: 'input-counter', title: 'Water', options: { metric: 'water' } })] };
+    const view = await render(<InputForm dashboard={mixed} store={store} speech={speech} />);
+
+    await tap(button(view.el, 'Fill the form by voice')!);
+    await hear('weight 72, water, mood four, water');
+    await tap(button(view.el, 'Stop dictating')!);
+    expect(await total(store, 'water')).toBe(2);
+    expect(view.el.textContent).toContain('Added 2 to Water. Filled 2 fields. Check, then Save');
+    expect(await store.list({ metrics: ['weight', 'mood'] })).toEqual([]);
+
+    // Undo takes back the fill and the counts together.
+    await tap(button(view.el, 'Undo')!);
+    expect(await store.list({ metrics: ['water'] })).toEqual([]);
+    expect((view.el.querySelector('input') as HTMLInputElement).value).toBe('');
+    await view.unmount();
+  });
+
+  it('says it heard nothing to count or fill', async () => {
+    const store = new MemoryEntryStore();
+    const { speech, hear } = fakeRecognizer();
+    const view = await render(<InputForm dashboard={track} store={store} speech={speech} />);
+    await tap(button(view.el, 'Fill the form by voice')!);
+    await hear('nice weather today');
+    await tap(button(view.el, 'Stop dictating')!);
+    expect(view.el.textContent).toContain('Didn’t catch any counters’ names in “nice weather today”');
+    expect(await store.list({ metrics: ['laps', 'offs'] })).toEqual([]);
+    await view.unmount();
+  });
+});

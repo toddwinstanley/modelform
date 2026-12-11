@@ -9,7 +9,8 @@ import { spokenValue } from './speech';
  * values the same way dictation does, so a filler can't put anything in a form that typing couldn't.
  * The user always reviews the result before saving.
  *
- * Groups' fields aren't filled yet; counters record on tap, so they're left out too.
+ * Groups' fields aren't filled yet. Counters aren't fields: they record when counted, so a session
+ * counts how often each one's name was said (countMentions in ruleFill) instead of filling it.
  */
 
 export type FillFieldType = 'number' | 'text' | 'choice' | 'choices' | 'boolean' | 'duration' | 'date';
@@ -28,9 +29,18 @@ export interface FillField {
   choices?: string[];
 }
 
+/** A counter a voice session counts: each time its name is said adds `increment`. `key` is its metric. */
+export interface FillCounter {
+  key: string;
+  label: string;
+  increment: number;
+}
+
 /** A form's fields for filling, with the panels they came from. */
 export interface FillForm {
   fields: FillField[];
+  /** The form's counters outside groups, counted by name rather than filled. Never given to a model. */
+  counters: FillCounter[];
   panels: Record<string, InputPanel>;
   /** Runtime choices, for selects that use choicesFrom. */
   choices: Record<string, InputChoice[]>;
@@ -39,13 +49,19 @@ export interface FillForm {
 export const choicesOf = (p: InputPanel, runtime: Record<string, InputChoice[]>) =>
   (p.options.choicesFrom ? runtime[p.options.choicesFrom] : p.options.choices) ?? [];
 
-/** The fields a filler can fill: the form's inputs outside groups, except counters. */
+/** The fields a filler can fill (the form's inputs outside groups, except counters), and the counters it counts. */
 export function fillForm(dashboard: Dashboard, choices: Record<string, InputChoice[]> = {}): FillForm {
   const fields: FillField[] = [];
+  const counters: FillCounter[] = [];
   const panels: Record<string, InputPanel> = {};
   for (const p of plainInputPanels(dashboard)) {
     const o = p.options;
-    if (p.type === 'input-counter' || panels[o.metric]) continue;
+    if (panels[o.metric] || counters.some((c) => c.key === o.metric)) continue;
+    if (p.type === 'input-counter') {
+      const increment = typeof o.increment === 'number' && Number.isFinite(o.increment) && o.increment !== 0 ? o.increment : 1;
+      counters.push({ key: o.metric, label: p.title || o.metric, increment });
+      continue;
+    }
     const base = { key: o.metric, label: p.title || o.metric };
     let field: FillField;
     switch (p.type) {
@@ -82,7 +98,7 @@ export function fillForm(dashboard: Dashboard, choices: Record<string, InputChoi
     fields.push(Object.fromEntries(Object.entries(field).filter(([, v]) => v !== undefined)) as unknown as FillField);
     panels[o.metric] = p;
   }
-  return { fields, panels, choices };
+  return { fields, counters, panels, choices };
 }
 
 /** How a field reads in a prompt: "weight: Weight, a number in kg, 0 or more". */
@@ -280,5 +296,6 @@ export function fillHints(form: FillForm): string[] {
     if (f.unit) out.add(f.unit);
     for (const c of f.choices ?? []) out.add(c);
   }
+  for (const c of form.counters) out.add(c.label);
   return [...out];
 }

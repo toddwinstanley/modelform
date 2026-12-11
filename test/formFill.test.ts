@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillForm, fillHints, fillPrompt, fillSchema, modelFiller, parseFillAnswer, readFill, ruleFill, ruleFiller } from '../src/core';
+import { countMentions, fillForm, fillHints, fillPrompt, fillSchema, modelFiller, parseFillAnswer, readFill, ruleFill, ruleFiller } from '../src/core';
 import { DAILY, FILL_CASES, HABITS, WORKOUT } from './fixtures/fillCases';
 
 describe('fillForm', () => {
@@ -191,8 +191,8 @@ describe('fillers', () => {
     expect(alone).toEqual({ values: {}, problems: [{ key: '', problem: 'The model couldn’t fill the form' }] });
   });
 
-  it('gives the recognizer field names, units and choices as hints', () => {
-    expect(fillHints(daily)).toEqual(['Weight', 'kg', 'Sleep', 'h', 'Mood', 'Energy', 'Drained', 'OK', 'Buzzing', 'Notes']);
+  it('gives the recognizer field names, units, choices and counters’ names as hints', () => {
+    expect(fillHints(daily)).toEqual(['Weight', 'kg', 'Sleep', 'h', 'Mood', 'Energy', 'Drained', 'OK', 'Buzzing', 'Notes', 'Water']);
   });
 });
 
@@ -213,5 +213,48 @@ describe('baseline', () => {
     const of = scores.reduce((n, s) => n + s.of, 0);
     console.log(`ruleFill: ${right}/${of} fields right across ${scores.length} cases`);
     expect(right).toBeGreaterThan(0);
+  });
+});
+
+describe('countMentions', () => {
+  const at = (y: number, p: Record<string, unknown>) => ({ ...p, gridPos: { x: 0, y, w: 24, h: 3 } });
+  const TRACK = fillForm({
+    title: 'Track day',
+    panels: [
+      at(0, { type: 'input-counter', title: 'Laps', options: { metric: 'laps' } }),
+      at(3, { type: 'input-counter', title: 'Offs', options: { metric: 'offs', increment: 1 } }),
+      at(6, { type: 'input-counter', title: 'Pit stop', options: { metric: 'pit-stops', increment: 2 } }),
+      at(9, { type: 'input-duration', title: 'Lap time', options: { metric: 'lap-time' } }),
+      at(12, { type: 'input-text', title: 'Notes', options: { metric: 'notes' } }),
+    ],
+  } as never);
+
+  it('keeps counters out of the fields a filler sees, but counts them and hints their names', () => {
+    expect(TRACK.fields.map((f) => f.key)).toEqual(['lap-time', 'notes']);
+    expect(TRACK.counters).toEqual([
+      { key: 'laps', label: 'Laps', increment: 1 },
+      { key: 'offs', label: 'Offs', increment: 1 },
+      { key: 'pit-stops', label: 'Pit stop', increment: 2 },
+    ]);
+    expect(fillHints(TRACK)).toEqual(expect.arrayContaining(['Laps', 'Offs', 'Pit stop']));
+  });
+
+  it('counts each time a counter is named, in either word form and any case', () => {
+    expect(countMentions(TRACK, 'lap … lap, Lap. laps! off lap')).toEqual({ laps: 5, offs: 1 });
+    expect(countMentions(TRACK, 'pit stop and then two pit stops')).toEqual({ 'pit-stops': 2 });
+  });
+
+  it('counts a mention once whatever number is said with it', () => {
+    expect(countMentions(TRACK, 'laps three')).toEqual({ laps: 1 });
+  });
+
+  it('leaves a longer field name to its field', () => {
+    expect(countMentions(TRACK, 'lap time one thirty two, lap, lap')).toEqual({ laps: 2 });
+  });
+
+  it('finds nothing in silence or in words that aren’t counters', () => {
+    expect(countMentions(TRACK, '')).toEqual({});
+    expect(countMentions(TRACK, 'lovely day at the track')).toEqual({});
+    expect(countMentions(fillForm(DAILY), 'water, water')).toEqual({ water: 2 });
   });
 });
