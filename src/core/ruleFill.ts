@@ -473,3 +473,23 @@ export function ruleFill(form: FillForm, said: string): FillResult {
 
 /** The filler that needs no model: ruleFill. Works offline on every device. */
 export const ruleFiller: FormFiller = async (form, said) => ruleFill(form, said);
+
+/**
+ * How many times each counter's name was said, by metric: "lap … lap … laps" is 3 for Laps. Names
+ * match in either word form, as fields' names do, and a word that's part of a longer field name
+ * belongs to that field ("lap time" isn't a Lap). A number said with a name doesn't change it: each
+ * mention counts once. Counters not mentioned are left out.
+ */
+export function countMentions(form: FillForm, said: string): Record<string, number> {
+  if (!form.counters.length || !said.trim()) return {};
+  const tokens = tokenize(said);
+  const counters = new Set(form.counters.map((c) => c.key));
+  // Fields before counters, so a field wins a name of the same length; findPhrases tries longer names first.
+  const targets = [
+    ...form.fields.map((f) => ({ key: f.key, phrases: phrasesFor(namesOf(f)) })),
+    ...form.counters.map((c) => ({ key: c.key, phrases: phrasesFor([...new Set([c.label, c.key.replace(/[-_]+/g, ' ')])]) })),
+  ];
+  const out: Record<string, number> = {};
+  for (const h of findPhrases(tokens, targets)) if (counters.has(h.key)) out[h.key] = (out[h.key] ?? 0) + 1;
+  return out;
+}
