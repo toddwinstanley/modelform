@@ -54,10 +54,16 @@ export interface DashboardViewProps {
    * The spinner shows until it settles; the panels query again either way.
    */
   onRefresh?: () => Promise<unknown> | void;
+  /**
+   * Wide screens too lay panels out in lines, keeping their widths, so an input's card grows to
+   * fit what it shows (e.g. a text field's suggestions) instead of clipping it at its grid height.
+   * InputForm sets it: a form has no charts to keep in line with each other.
+   */
+  flow?: boolean;
 }
 
 /** Renders the dashboard from the nearest <DashboardProvider>. */
-export function DashboardView({ mode = 'auto', header, footer, refreshable, onRefresh }: DashboardViewProps) {
+export function DashboardView({ mode = 'auto', header, footer, refreshable, onRefresh, flow = false }: DashboardViewProps) {
   const theme = useDashTheme();
   const { dashboard, refresh, variables, variableInfo, setPinned } = useDashboard();
   // Prefer the measured container width (correct in split view and embedded screens);
@@ -133,11 +139,11 @@ export function DashboardView({ mode = 'auto', header, footer, refreshable, onRe
                       </Text>
                     </Pressable>
                   )}
-                  {!collapsed && layoutMode === 'grid' && (
+                  {!collapsed && layoutMode === 'grid' && !flow && (
                     <GridSection grid={section.grid} width={contentW} maxPanelH={maxPanelH} deferred={!seen.has(section.key)} />
                   )}
                   {!collapsed &&
-                    layoutMode === 'phone' &&
+                    (layoutMode === 'phone' || flow) &&
                     section.rows.map((row, ri) => (
                       <View key={ri} style={styles.row}>
                         {row.cells.map((cell) => {
@@ -278,8 +284,8 @@ interface PanelCardProps {
   height: number;
   deferred?: boolean;
   /**
-   * Phone layout: an input's card takes `height` as a minimum and grows to fit, so choices that wrap onto more rows on
-   * a narrow screen aren't cut off. Grid cards sit at fixed offsets and keep their height.
+   * Phone and flow layouts: an input's card takes `height` as a minimum and grows to fit, so choices that wrap onto
+   * more rows, or a text field's suggestions, aren't cut off. Grid cards sit at fixed offsets and keep their height.
    */
   grow?: boolean;
 }
