@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import './render/dom';
+import { VIEWPORT } from './render/dom';
 import { act, Profiler } from 'react';
 import { View } from 'react-native';
 import { describe, expect, it } from 'vitest';
@@ -19,6 +19,11 @@ const mouse = (el: Element, type: string, clientX: number) =>
 
 describe('slider drag', () => {
   it('re-renders the form once per value it passes, not once per move', async () => {
+    // A phone-sized window, so the first frame is laid out at the width the form gets: the stand-in
+    // ResizeObserver reports a size once, so the slider would keep a wider first measurement.
+    const wide = VIEWPORT.width;
+    VIEWPORT.width = 400;
+    window.dispatchEvent(new Event('resize'));
     let commits = 0;
     const view = await render(
       <View style={{ width: 400, height: 600 }}>
@@ -43,5 +48,7 @@ describe('slider drag', () => {
     expect(view.el.textContent).toContain('01010');
     expect(commits - before).toBeLessThanOrEqual(15);
     await view.unmount();
+    VIEWPORT.width = wide;
+    window.dispatchEvent(new Event('resize'));
   });
 });

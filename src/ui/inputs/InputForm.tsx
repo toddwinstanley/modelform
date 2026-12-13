@@ -422,6 +422,7 @@ export function InputForm({
       <FormFieldsContext.Provider value={fieldOrder}>
         <DashboardProvider dashboard={dashboard}>
           <DashboardView
+            flow
             header={header !== undefined ? header : <EntryTimePicker value={entryTime} onChange={setEntryTime} />}
             footer={
               <View style={[styles.footer, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>

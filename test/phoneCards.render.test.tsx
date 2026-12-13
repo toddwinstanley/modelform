@@ -13,6 +13,14 @@ const activity: InputPanel = {
 };
 const workout: Dashboard = { title: 'Workout', panels: [activity] };
 
+const beans: InputPanel = {
+  type: 'input-text',
+  title: 'Beans',
+  gridPos: { x: 0, y: 0, w: 24, h: 3 },
+  options: { metric: 'beans', suggest: true },
+};
+const shot: Dashboard = { title: 'Shot', panels: [beans] };
+
 let unmount: (() => Promise<void>) | undefined;
 afterEach(() => unmount?.());
 
@@ -33,6 +41,23 @@ describe('form cards on a phone', () => {
     );
     unmount = view.unmount;
     const card = cardOf(view.el, 'Activity');
+    expect(card.style.minHeight).not.toBe('');
+    expect(card.style.height).toBe('');
+  });
+});
+
+describe('form cards on a wide screen', () => {
+  it('grow to fit too, so a text field\'s suggestions under it aren\'t cut off', async () => {
+    const store = new MemoryEntryStore();
+    await store.add([{ metric: 'beans', ts: 1, value: null, text: 'Costco Hazelnut' }]);
+    const view = await render(
+      <View style={{ width: 1000, height: 700 }}>
+        <InputForm dashboard={shot} store={store} />
+      </View>,
+    );
+    unmount = view.unmount;
+    expect(view.el.textContent).toContain('Costco Hazelnut');
+    const card = cardOf(view.el, 'Beans');
     expect(card.style.minHeight).not.toBe('');
     expect(card.style.height).toBe('');
   });
