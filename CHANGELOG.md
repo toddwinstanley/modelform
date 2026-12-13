@@ -1,5 +1,11 @@
 # @modelform/react-native
 
+## 0.28.1
+
+### Patch Changes
+
+- a3917ee: Forms on wide screens lay their fields out in lines, as on phones, so each field's card grows to fit: a text field's suggestions no longer get cut off under it.
+
 ## 0.28.0
 
 ### Minor Changes
