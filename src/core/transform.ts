@@ -297,6 +297,53 @@ export function joinFrames(frames: DataFrame[], byField?: string): DataFrame[] {
  * Applies a panel's transformations in order. Ones modelform doesn't implement are skipped,
  * so their panels render the untransformed data as they did before transformations were supported.
  */
+/**
+ * A table's results as one frame when it has several queries, so each query is a column beside the others
+ * (product, quantity and store of every Save) rather than only the first query being shown. Rows are matched
+ * on time; within one time (the items of a repeating group share their Save's time) the nth row of each query
+ * meets the nth of the others. Left as they are when a query has no time field, or when the panel already
+ * joins (joinByField) or reshapes (groupingToMatrix) its frames itself.
+ */
+export function joinTableFrames(frames: DataFrame[], transformations: Transformation[] | undefined): DataFrame[] {
+  if (frames.length < 2) return frames;
+  if ((transformations ?? []).some((t) => !t.disabled && (t.id === 'joinByField' || t.id === 'groupingToMatrix'))) return frames;
+  const times = frames.map((frame) => frame.fields.find((f) => f.type === 'time'));
+  if (times.some((t) => !t)) return frames;
+  // Each row's key: its time, and how many rows of that time came before it in its frame.
+  const keysOf = (time: Field) => {
+    const seen = new Map<number, number>();
+    return time.values.map((v) => {
+      const t = toMillis(v);
+      const n = seen.get(t) ?? 0;
+      seen.set(t, n + 1);
+      return [t, n] as const;
+    });
+  };
+  const frameKeys = times.map((t) => keysOf(t!));
+  const id = ([t, n]: readonly [number, number]) => `${t}#${n}`;
+  const all = new Map<string, readonly [number, number]>();
+  for (const keys of frameKeys) for (const k of keys) all.set(id(k), k);
+  const rows = [...all.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const first = times[0]!;
+  return [
+    {
+      fields: [
+        { ...first, values: rows.map(([t]) => t) },
+        ...frames.flatMap((frame, i) => {
+          const at = new Map(frameKeys[i].map((k, row) => [id(k), row]));
+          return frame.fields
+            .filter((f) => f !== times[i])
+            .map((f) => ({
+              ...f,
+              config: { displayName: fieldDisplayName(f, frame, true), ...f.config },
+              values: rows.map((k) => (at.has(id(k)) ? f.values[at.get(id(k))!] : null)),
+            }));
+        }),
+      ],
+    },
+  ];
+}
+
 export function applyTransformations(frames: DataFrame[], transformations: Transformation[] | undefined): DataFrame[] {
   let out = frames;
   for (const t of transformations ?? []) {

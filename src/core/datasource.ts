@@ -4,7 +4,7 @@ import type { TimeRange } from './time';
 import { calculateInterval, parseDuration } from './time';
 import { panelKey } from './layout';
 import { isLocalDatasource } from './local';
-import { applyTransformations } from './transform';
+import { applyTransformations, joinTableFrames } from './transform';
 import { interpolateDeep, interpolateValues, type VariableInfo, type VariableValues, type VarOption } from './variables';
 
 export interface QueryRequest {
@@ -105,9 +105,10 @@ export function panelSubscriptions(panel: Panel, resolve: DataSourceResolver): D
   return [...found];
 }
 
-/** Runs a panel's queries and applies its transformations. */
+/** Runs a panel's queries and applies its transformations. A table's queries are joined first, so each is a column. */
 export async function queryPanel(panel: Panel, ctx: PanelQueryContext, signal?: AbortSignal): Promise<DataFrame[]> {
-  return applyTransformations(await sharedQuery(panel, ctx, signal), panel.transformations);
+  const frames = await sharedQuery(panel, ctx, signal);
+  return applyTransformations(panel.type === 'table' ? joinTableFrames(frames, panel.transformations) : frames, panel.transformations);
 }
 
 /**
