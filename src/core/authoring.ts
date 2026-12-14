@@ -61,7 +61,7 @@ A target on a text input (or a select whose values aren't numbers) with no \`agg
 | stat | one big number; \`"options": { "reduceOptions": { "calcs": ["lastNotNull" or "mean" or "sum" or "count"] } }\` | 4 |
 | gauge, bargauge | a value against a range (set min and max) | 5–6 |
 | piechart | how a total splits, e.g. by choice with groupBy "text" and aggregate "count" | 8 |
-| table | rows of values | 8 |
+| table | rows of values: a column per target (named by its \`alias\`) and a row per save, each item of a repeating group its own row; order the columns with an organize transformation's \`indexByName\` | 8 |
 | text | markdown notes: \`"options": { "content": "…" }\`, no targets | 3–4 |
 
 Units and ranges go in \`"fieldConfig": { "defaults": { "unit": "…", "min", "max", "decimals" } }\`. Units are Grafana's, e.g. "percent", "masskg", "lengthkm", "s", or "suffix: <text>" for anything else (\`"suffix: glasses"\`). An input-date's values show as dates with \`"time:D MMM YYYY"\` (8 Dec 2026) or \`"time:YYYY-MM-DD"\`, or as how long ago with \`"dateTimeFromNow"\` ("3 days ago", "in 5 days"), e.g. a stat with calcs ["lastNotNull"] for when something was last done. Don't use trend, xychart or geomap panels.
