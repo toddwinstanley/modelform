@@ -1,5 +1,11 @@
 # @modelform/react-native
 
+## 0.28.2
+
+### Patch Changes
+
+- 23b7c6c: Tables with several queries show every query as a column (one row per Save), instead of only the first query
+
 ## 0.28.1
 
 ### Patch Changes
