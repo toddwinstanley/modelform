@@ -1,5 +1,11 @@
 # @modelform/react-native
 
+## 0.29.0
+
+### Minor Changes
+
+- 4717159: input-toggle takes `display: "checkbox"`: a box to tick, labelled with the panel's title, in place of the switch (e.g. for the items of a shopping list). It records exactly as a toggle does. The guide's input table lists it.
+
 ## 0.28.2
 
 ### Patch Changes
