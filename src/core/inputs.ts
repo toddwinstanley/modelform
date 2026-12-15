@@ -69,10 +69,13 @@ export interface InputOptions {
   /** input-counter only: the amount each tap records (default 1). */
   increment?: number;
   /**
-   * input-number only: "score" shows the value large, with large − and + buttons, for keeping
-   * score. The value is held in the form until Save, like any number.
+   * How the input looks; what it records doesn't change.
+   * input-number: "score" shows the value large, with large − and + buttons, for keeping score.
+   * The value is held in the form until Save, like any number.
+   * input-toggle: "checkbox" shows a box to tick beside the title instead of a switch, e.g. for
+   * the items of a shopping list. Give it h: 2.
    */
-  display?: 'score';
+  display?: 'score' | 'checkbox';
   /** input-number with `display: "score"`: one + button per amount, e.g. [1, 2, 3]. Default [step]. */
   increments?: number[];
   /** input-text only: a single-line field that suggests values recorded earlier, matching what's typed. */
@@ -90,7 +93,7 @@ export const INPUT_OPTION_KEYS: Record<InputType, (keyof InputOptions)[]> = {
   'input-number': ['metric', 'unit', 'step', 'min', 'max', 'display', 'increments', 'required', 'default', 'record'],
   'input-slider': ['metric', 'min', 'max', 'step', 'unit', 'labels', 'required', 'default', 'record'],
   'input-select': ['metric', 'choices', 'choicesFrom', 'multi', 'placeholder', 'required', 'default', 'record'],
-  'input-toggle': ['metric', 'default', 'record'],
+  'input-toggle': ['metric', 'display', 'default', 'record'],
   'input-rating': ['metric', 'min', 'max', 'required', 'default', 'record'],
   'input-text': ['metric', 'placeholder', 'suggest', 'suggestWith', 'required', 'default', 'record'],
   'input-counter': ['metric', 'increment', 'unit'],
@@ -103,6 +106,9 @@ export const INPUT_TYPES = Object.keys(INPUT_OPTION_KEYS) as InputType[];
 export const isInputType = (type: string): type is InputType => type in INPUT_OPTION_KEYS;
 
 export type InputPanel = Panel & { type: InputType; options: InputOptions };
+
+/** An input-toggle shown as a checkbox: its title is the box's label, so its card has no title row. */
+export const isCheckbox = (p: Panel): boolean => p.type === 'input-toggle' && p.options?.display === 'checkbox';
 
 export const isInputPanel = (p: Panel): p is InputPanel => p.type.startsWith('input-') && !!p.options?.metric;
 

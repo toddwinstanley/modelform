@@ -27,7 +27,7 @@ Forms hold input panels. Each records to a \`metric\` (lowercase words joined wi
 | input-number | a number typed or stepped with + and − | unit, step (1 by default: whole numbers only; give 0.1 for decimals, e.g. a weight), min (give 0 for anything that's never negative: without a min the field may take a negative number, so on iPhones it shows a keyboard with a minus key instead of the number pad), max, display: "score" (a big number with large − and + buttons, for keeping score; give it h: 5) with increments (one + button per amount, e.g. [1, 2, 3]) |
 | input-slider | a value dragged along a range | min, max, step, unit, labels (text spread along the track) |
 | input-select | one of a set of choices | choices: [{ "label", "value" }], multi (allow several) |
-| input-toggle | yes or no (records 1 or 0) | |
+| input-toggle | yes or no (records 1 or 0) | display: "checkbox" (a box to tick, labelled with the title, instead of a switch, e.g. for the items of a shopping list or a checklist; give it h: 2) |
 | input-rating | a score, e.g. 1 to 5 | min, max |
 | input-text | free text | placeholder, suggest (offer earlier values) |
 | input-counter | taps that add up through the day, e.g. glasses of water: each tap saves an entry at once and it shows today's total. In the form's voice fill, each time its title is said counts once, so give it a short name that's easy to say. It only adds (no −), so for a score or anything that goes down, use input-number with display "score" | increment, unit |
