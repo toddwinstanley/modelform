@@ -18,7 +18,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isInputGroup, isInputPanel, type InputPanel } from '../core/inputs';
+import { isCheckbox, isInputGroup, isInputPanel, type InputPanel } from '../core/inputs';
 import { gridOffsetPx, gridUnitsToPx, layoutDashboard, GRID_COLUMNS, type LayoutMode, type LayoutSection } from '../core/layout';
 import { panelHasQueries } from '../core/datasource';
 import type { Panel } from '../core/schema';
@@ -329,7 +329,8 @@ function PanelCardContent({ panel, width, height, deferred, grow }: PanelCardPro
   const problem = group ? form?.group?.(panel)?.problem : isInputPanel(panel) ? form?.problem?.(panel.options.metric) : undefined;
   const hasLinks = !!panel.links?.length;
   const filled = !group && isInputPanel(panel) && !!form?.filled?.(panel.options.metric);
-  const hasTitle = !!panel.title || hasLinks || !!problem || filled;
+  // A checkbox's title is its label, in the body; a voice fill still shows in the card's border.
+  const hasTitle = (!!panel.title && !isCheckbox(panel)) || hasLinks || !!problem || (filled && !isCheckbox(panel));
   const title = panel.title ? interpolate(panel.title, { values: variables, info: variableInfo, scoped: panel.scopedVars, timezone: dashboard.timezone }) : '';
   // The title row grows with Larger Text (up to the controls' cap) instead of clipping its title.
   const titleH = Math.ceil((TITLE_H - 8) * Math.min(Math.max(1, fontScale), CONTROL_TEXT_MAX)) + 8;

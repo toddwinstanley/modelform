@@ -988,8 +988,11 @@
         },
         "display": {
           "type": "string",
-          "const": "score",
-          "description": "input-number only: \"score\" shows the value large, with large − and + buttons, for keeping score. The value is held in the form until Save, like any number."
+          "enum": [
+            "score",
+            "checkbox"
+          ],
+          "description": "How the input looks; what it records doesn't change. input-number: \"score\" shows the value large, with large − and + buttons, for keeping score. The value is held in the form until Save, like any number. input-toggle: \"checkbox\" shows a box to tick beside the title instead of a switch, e.g. for the items of a shopping list. Give it h: 2."
         },
         "increments": {
           "type": "array",

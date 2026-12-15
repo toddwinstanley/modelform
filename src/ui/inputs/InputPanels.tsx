@@ -30,7 +30,7 @@ export function InputPanelBody({ panel }: { panel: InputPanel }) {
     case 'input-select':
       return <SelectInput {...props} />;
     case 'input-toggle':
-      return <ToggleInput {...props} />;
+      return panel.options.display === 'checkbox' ? <CheckboxInput {...props} /> : <ToggleInput {...props} />;
     case 'input-rating':
       return <RatingInput {...props} />;
     case 'input-text':
@@ -422,6 +422,37 @@ function ToggleInput({ panel, value, onChange }: InputProps) {
   );
 }
 
+/** input-toggle with display "checkbox": the title beside a box, the whole row tappable. Unset reads as unticked. */
+function CheckboxInput({ panel, value, onChange }: InputProps) {
+  const theme = useDashTheme();
+  const view = useRef<ViewInstance>(null);
+  useFormField(view);
+  const on = !!value;
+  return (
+    <Pressable
+      ref={view}
+      onPress={() => onChange(!on)}
+      accessibilityRole="checkbox"
+      aria-checked={on}
+      accessibilityLabel={panel.title}
+      style={({ pressed }) => [styles.checkRow, pressed && { opacity: 0.6 }]}
+    >
+      <View style={[styles.checkBox, { borderColor: on ? theme.accent : theme.textMuted, backgroundColor: on ? theme.accent : 'transparent' }]}>
+        {on && <Text style={styles.checkMark}>✓</Text>}
+      </View>
+      {!!panel.title && (
+        <Text
+          style={[styles.checkLabel, { color: on ? theme.textMuted : theme.text }]}
+          numberOfLines={2}
+          maxFontSizeMultiplier={CONTROL_TEXT_MAX}
+        >
+          {panel.title}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
 /** More dots than this don't fit a phone's width; a config asking for more gets the first ones. */
 const MAX_RATING_LEVELS = 10;
 
@@ -704,6 +735,10 @@ const styles = StyleSheet.create({
   thumb: { position: 'absolute', width: 22, height: 22, borderRadius: 11, borderWidth: 2, top: 5 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   toggleRow: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  checkRow: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  checkBox: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  checkMark: { color: '#fff', fontSize: 16, fontWeight: '700', lineHeight: 18 },
+  checkLabel: { flex: 1, fontSize: 16 },
   rating: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   ratingDot: { flex: 1, maxWidth: 52, aspectRatio: 1, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   suggest: { flex: 1, gap: 8 },

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
-import { formatClock, formatDate, groupFields, isEmptyItem, type InputGroupPanel, type InputPanel, type InputValue } from '../../core/inputs';
+import { formatClock, formatDate, groupFields, isCheckbox, isEmptyItem, type InputGroupPanel, type InputPanel, type InputValue } from '../../core/inputs';
 import { useDashTheme } from '../theme';
 import { InputFormContext, useInputForm, type FormGroup, type InputFormState } from './formContext';
 import { InputPanelBody } from './InputPanels';
@@ -270,7 +270,7 @@ function ItemCard({ panel, group, form, index, title, last, collapsed, onToggle,
               return (
                 <View key={f.options.metric} style={[styles.field, { width: `${(Math.min(24, Math.max(1, f.gridPos.w)) / 24) * 100}%` }]}>
                   <View style={styles.fieldHeader}>
-                    {!!f.title && (
+                    {!!f.title && !isCheckbox(f) && (
                       <Text style={[styles.fieldTitle, { color: theme.textSecondary }]} numberOfLines={1}>
                         {f.title}
                       </Text>
