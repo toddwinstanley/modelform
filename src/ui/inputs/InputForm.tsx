@@ -398,6 +398,8 @@ export function InputForm({
     if (!extra) return;
     const added = editing ? await replace(store, editing.map((e) => e.id), [...entries, ...extra]) : await store.add([...entries, ...extra]);
     endReason.current = 'saved';
+    // Saved from the last field, the keyboard would stay up over the cleared form.
+    Keyboard.dismiss();
     setEdits({});
     setGroupEdits({});
     setChecked(false);
