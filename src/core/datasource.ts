@@ -3,7 +3,6 @@ import type { Dashboard, DataSourceRef, Panel, Target } from './schema';
 import type { TimeRange } from './time';
 import { calculateInterval, parseDuration } from './time';
 import { panelKey } from './layout';
-import { isLocalDatasource } from './local';
 import { applyTransformations, joinTableFrames } from './transform';
 import { interpolateDeep, interpolateValues, type VariableInfo, type VariableValues, type VarOption } from './variables';
 
@@ -156,8 +155,9 @@ async function rawQuery(panel: Panel, ctx: PanelQueryContext, signal: AbortSigna
     const ds = ctx.resolve(ref);
     const { where, ...rest } = target;
     const resolved: Target & { datasource?: DataSourceRef } = { ...interpolateDeep(rest, { ...interp, datasourceType: ref?.type }), datasource: ref };
-    // A local target's filters take each variable's picked values as a list, not a formatted string.
-    if (Array.isArray(where) && isLocalDatasource(ref))
+    // Filters take each variable's picked values as a list, not a formatted string. Only the local
+    // datasource reads `where`, and a target naming no datasource is local too, so this doesn't look at ref.
+    if (Array.isArray(where))
       resolved.where = where.map((w) => (w && typeof w === 'object' ? { ...w, value: interpolateValues((w as { value?: unknown }).value, interp) } : w));
     else if (where !== undefined) resolved.where = interpolateDeep(where, { ...interp, datasourceType: ref?.type });
     groups.set(ds, [...(groups.get(ds) ?? []), resolved]);
