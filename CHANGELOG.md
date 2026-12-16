@@ -1,5 +1,12 @@
 # @modelform/react-native
 
+## 0.29.1
+
+### Patch Changes
+
+- 1e70a5d: A dashboard filter set to All showed no data on panels that name no datasource (local by default): the `where` got the formatted string `(a|b|c)` in place of the picked values. Filters now resolve to the picked values whatever the datasource reference.
+- c3b780c: Save closes the keyboard once the save goes through. Saving from a form's last field left it up over the cleared form.
+
 ## 0.29.0
 
 ### Minor Changes
