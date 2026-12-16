@@ -195,6 +195,24 @@ describe('the footer while the keyboard is up', () => {
     expect(view.el.textContent).toContain('Filled 1 field. Check, then Save');
     await view.unmount();
   });
+
+  it('closes the keyboard once a Save goes through, not when it can’t save', async () => {
+    spyOnKeyboard();
+    const dismiss = vi.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+    const { speech, hear } = fakeRecognizer();
+    const store = new MemoryEntryStore();
+    const view = await render(<InputForm dashboard={form} store={store} speech={speech} />);
+    await tap(button(view.el, 'Save')!);
+    expect(dismiss).not.toHaveBeenCalled();
+
+    await tap(button(view.el, 'Fill the form by voice')!);
+    await hear('weight 80');
+    await tap(button(view.el, 'Stop dictating')!);
+    await tap(button(view.el, 'Save')!);
+    expect((await store.list({ metrics: ['weight'] })).map((e) => e.value)).toEqual([80]);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    await view.unmount();
+  });
 });
 
 describe('counting by voice', () => {

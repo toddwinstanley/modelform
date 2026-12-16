@@ -217,6 +217,24 @@ describe('queryPanel with a filter variable', () => {
     expect(numbers(await run(['a.b (c)']))).toEqual([[1]]);
     expect(numbers(await run([ALL]))).toEqual([[1, 2]]);
   });
+
+  it('works the same when no datasource is named, so the local one is used', async () => {
+    const { datasource: _, ...unnamed } = panel;
+    const store = new MemoryEntryStore([...save(0, { track: 'laguna', 'lap-time': 1 }), ...save(1, { track: 'sonoma', 'lap-time': 2 })]);
+    const ds = new LocalDataSource(store);
+    const run = (track: string | string[]) =>
+      queryPanel(unnamed as Panel, {
+        resolve: () => ds,
+        range,
+        variables: { track },
+        variableInfo: { track: { multi: true, includeAll: true, options: [{ text: 'laguna', value: 'laguna' }, { text: 'sonoma', value: 'sonoma' }] } },
+        widthPx: 400,
+      });
+    expect(numbers(await run([ALL]))).toEqual([[1, 2]]);
+    expect(numbers(await run('$__all'))).toEqual([[1, 2]]);
+    expect(numbers(await run(['laguna', 'sonoma']))).toEqual([[1, 2]]);
+    expect(numbers(await run(['sonoma']))).toEqual([[2]]);
+  });
 });
 
 describe('metric renames reach filters', () => {
