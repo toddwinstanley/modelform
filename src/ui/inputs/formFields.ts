@@ -20,9 +20,11 @@ export interface FormFields {
   register(field: FormField): () => void;
   /** Called when a field's text input takes focus. */
   focused(field: FormField): void;
+  /** Called when a field's text input loses it, to another field or to something outside the form. */
+  left(field: FormField): void;
   /** Moves to the field after the focused one: focuses its text input, or closes the keyboard and shows it. */
   next(): void;
-  /** Whether a registered field has focus. */
+  /** Whether a registered field has focus: false while typing somewhere outside the form. */
   current: boolean;
   /** Whether the focused field is the form's last. */
   atLast: boolean;
@@ -133,10 +135,18 @@ export function useFormFieldOrder(): FormFields {
     },
     [remeasure],
   );
+  // Moving to the next field blurs one field before focusing the other: wait a moment, so the form doesn't
+  // flicker to having no field in between.
+  const left = useCallback(
+    (field: FormField) => {
+      setTimeout(() => focusedField.current === field && blur(), 0);
+    },
+    [blur],
+  );
 
   return useMemo(
-    () => ({ register, focused, next, current: focus !== null, atLast: focus !== null && focus === last, isLast: (field) => field === last }),
-    [register, focused, next, focus, last],
+    () => ({ register, focused, left, next, current: focus !== null, atLast: focus !== null && focus === last, isLast: (field) => field === last }),
+    [register, focused, left, next, focus, last],
   );
 }
 
@@ -162,11 +172,13 @@ export function useFormField(view: RefObject<ViewInstance | null>, input?: RefOb
 
   const last = !fields || fields.isLast(field);
   const onFocus = () => fields?.focused(field);
+  const onBlur = () => fields?.left(field);
   // iOS number pads have no return key; given a return key type, iOS floats one over the pad, a second Next beside the
   // footer's. Leave it to the footer there.
-  if (Platform.OS === 'ios' && keyboardType && PADS.has(keyboardType)) return { onFocus };
+  if (Platform.OS === 'ios' && keyboardType && PADS.has(keyboardType)) return { onFocus, onBlur };
   return {
     onFocus,
+    onBlur,
     // The return key goes on to the next field like the Next button, except on the last one.
     returnKeyType: last ? ('done' as const) : ('next' as const),
     submitBehavior: last ? ('blurAndSubmit' as const) : ('submit' as const),

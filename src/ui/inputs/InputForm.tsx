@@ -412,7 +412,9 @@ export function InputForm({
 
   const keyboardShown = useKeyboardShown();
   const fieldOrder = useFormFieldOrder();
-  const typing = keyboardShown && !voice.listening;
+  // Only while typing in one of the form's own fields: a keyboard up for a field beside the form (a share
+  // offer's name for the copy, say) isn't the form's to close or step through.
+  const typing = keyboardShown && fieldOrder.current && !voice.listening;
   // While typing in any field but the last, the footer's main button goes on to the next field in place of Save.
   const showNext = typing && fieldOrder.current && !fieldOrder.atLast;
   useEffect(() => {

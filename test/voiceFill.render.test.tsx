@@ -158,6 +158,13 @@ describe('the footer while the keyboard is up', () => {
     await settle();
   };
   afterEach(() => vi.restoreAllMocks());
+  // Focus moves into or out of a field as the keyboard comes up, as on a phone.
+  const focus = async (el: HTMLElement, how: 'focus' | 'blur' = 'focus') => {
+    await act(async () => el[how]());
+    await new Promise((r) => setTimeout(r, 0));
+    await settle();
+  };
+  const weightField = (el: HTMLElement) => el.querySelector('input') as HTMLInputElement;
   const spyOnKeyboard = () =>
     vi.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, cb: () => void) => {
       (listeners[event] ??= []).push(cb);
@@ -173,6 +180,7 @@ describe('the footer while the keyboard is up', () => {
     await tap(button(view.el, 'Stop dictating')!);
     expect(view.el.textContent).toContain('Didn’t catch any fields');
 
+    await focus(weightField(view.el));
     await keyboard('keyboardDidShow');
     expect(button(view.el, 'Done, close the keyboard')).not.toBeNull();
     expect(button(view.el, 'Fill the form by voice')).toBeNull();
@@ -191,8 +199,34 @@ describe('the footer while the keyboard is up', () => {
     await tap(button(view.el, 'Fill the form by voice')!);
     await hear('weight 80');
     await tap(button(view.el, 'Stop dictating')!);
+    await focus(weightField(view.el));
     await keyboard('keyboardDidShow');
     expect(view.el.textContent).toContain('Filled 1 field. Check, then Save');
+    await view.unmount();
+  });
+
+  it('leaves the footer alone while typing in a field outside the form', async () => {
+    spyOnKeyboard();
+    const { speech } = fakeRecognizer();
+    const view = await render(
+      <>
+        <input aria-label="Name for your copy" />
+        <InputForm dashboard={form} store={new MemoryEntryStore()} speech={speech} />
+      </>,
+    );
+    const outside = view.el.querySelector('input[aria-label="Name for your copy"]') as HTMLInputElement;
+    await focus(outside);
+    await keyboard('keyboardDidShow');
+    expect(button(view.el, 'Done, close the keyboard')).toBeNull();
+    expect(button(view.el, 'Fill the form by voice')).not.toBeNull();
+
+    // From one of the form's fields back out of the form, the keyboard staying up.
+    const weight = [...view.el.querySelectorAll('input')].find((i) => i !== outside) as HTMLInputElement;
+    await focus(weight);
+    expect(button(view.el, 'Done, close the keyboard')).not.toBeNull();
+    await focus(weight, 'blur');
+    await focus(outside);
+    expect(button(view.el, 'Done, close the keyboard')).toBeNull();
     await view.unmount();
   });
 
