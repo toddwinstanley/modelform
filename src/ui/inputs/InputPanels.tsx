@@ -107,7 +107,10 @@ function NumberInput({ panel, value, onChange }: InputProps) {
             maxFontSizeMultiplier={CONTROL_TEXT_MAX}
             value={text}
             // Leaving the field shows what's kept: "-" or "." on their own, or a value clamped to min and max.
-            onBlur={() => setText(value == null ? '' : String(value))}
+            onBlur={() => {
+              field.onBlur();
+              setText(value == null ? '' : String(value));
+            }}
             onChangeText={(typed) => {
               const t = numberText(typed, signed, !integer);
               setText(t);
@@ -496,6 +499,7 @@ function FreeTextInput({ panel, value, onChange }: InputProps) {
         <TextInput
           ref={input}
           onFocus={field.onFocus}
+          onBlur={field.onBlur}
           value={typeof value === 'string' ? value : ''}
           onChangeText={(t) => onChange(t || null)}
           placeholder={panel.options.placeholder ?? 'Type here'}
