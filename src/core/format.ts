@@ -2,6 +2,14 @@ import { dayValue, formatClock } from './inputs';
 import { formatLocalDateTime } from './time';
 import type { FieldConfig, MappingResult, ThresholdStep } from './schema';
 
+/** How a day an input-date recorded shows when the panel picks no date format for it: 8 Dec 2026. */
+export const DATE_UNIT = 'time:D MMM YYYY';
+
+/** Whether a unit shows numbers as dates or times of day: `time:<format>` or one of the `dateTime…` units. */
+export function isDateUnit(unit: string | undefined): boolean {
+  return !!unit && (unit.startsWith('time:') || unit.startsWith('dateTime'));
+}
+
 /** Value formatting for the Grafana units people actually use. Unknown units fall back to "short". */
 export function formatValue(value: number | null | undefined, config: FieldConfig = {}): string {
   if (value == null || Number.isNaN(value)) return '—';

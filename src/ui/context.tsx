@@ -5,6 +5,7 @@ import { panelSubscriptions, queryPanel } from '../core/datasource';
 import { resolveLinks, type LinkData, type ResolvedLink } from '../core/links';
 import type { Dashboard, DataLink, Panel } from '../core/schema';
 import { parseDuration, parseRange, type TimeRange } from '../core/time';
+import { dateMetrics } from '../core/inputs';
 import { refreshedVariables, resolveVariables, variableDependents } from '../core/resolveVariables';
 import { initialVariableValues, variableInfo, type VariableInfo, type VariableValues, type VarOption } from '../core/variables';
 import { LinkMenu, openLinkDefault } from './links';
@@ -28,6 +29,8 @@ interface DashboardState {
   refreshKey: number;
   /** Results that `-- Dashboard --` panels reuse; a new map whenever the range or variables change. */
   shared: Map<string, Promise<DataFrame[]>>;
+  /** Metrics the app's forms record as days, from the `forms` prop. */
+  dateMetrics?: ReadonlySet<string>;
   /** Open a single link straight away, or offer a choice of several. */
   openLinks(links: ResolvedLink[], title?: string): void;
   /** The one panel whose tooltip is pinned open (showing its links), so pinning another closes it. */
@@ -56,10 +59,15 @@ export interface DashboardProviderProps {
   initialVariables?: VariableValues;
   /** Called with every variable's value after the viewer picks one, e.g. to remember the picks. */
   onVariablesChange?: (values: VariableValues) => void;
+  /**
+   * The app's forms. A panel showing a field they record as a day (input-date) shows it as a date,
+   * 8 Dec 2026, unless the panel picks another date format.
+   */
+  forms?: Dashboard[];
   children: ReactNode;
 }
 
-export function DashboardProvider({ dashboard, resolve, refreshKey: externalKey = 0, onLink, initialVariables, onVariablesChange, children }: DashboardProviderProps) {
+export function DashboardProvider({ dashboard, resolve, refreshKey: externalKey = 0, onLink, initialVariables, onVariablesChange, forms, children }: DashboardProviderProps) {
   const [rawRange, setRawRange] = useState(dashboard.time ?? { from: 'now-6h', to: 'now' });
   const [tick, setTick] = useState(0);
   const vars = useDashboardVariables(dashboard, resolve, rawRange, tick + externalKey, initialVariables, onVariablesChange);
@@ -100,9 +108,14 @@ export function DashboardProvider({ dashboard, resolve, refreshKey: externalKey 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shared = useMemo(() => new Map<string, Promise<DataFrame[]>>(), [range, vars.variables, vars.variableInfo]);
 
+  // Keyed by the metrics, so a new forms array with the same date fields doesn't query again.
+  const dateKey = forms ? JSON.stringify([...dateMetrics(forms)]) : '';
+  const days = useMemo(() => (dateKey ? new Set<string>(JSON.parse(dateKey)) : undefined), [dateKey]);
+
   const value = useMemo<DashboardState>(
     () => ({
       dashboard,
+      dateMetrics: days,
       resolve,
       rawRange,
       setRawRange,
@@ -115,7 +128,7 @@ export function DashboardProvider({ dashboard, resolve, refreshKey: externalKey 
       pinned,
       setPinned,
     }),
-    [dashboard, resolve, rawRange, range, vars, refresh, refreshKey, shared, openLinks, pinned],
+    [dashboard, days, resolve, rawRange, range, vars, refresh, refreshKey, shared, openLinks, pinned],
   );
 
   return (
@@ -293,12 +306,12 @@ const IDLE: PanelData = { frames: [], loading: false };
 const NO_DATASOURCE: PanelData = { frames: [], loading: false, error: 'No datasource configured' };
 
 export function usePanelData(panel: Panel, widthPx: number, enabled = true): PanelData {
-  const { dashboard, resolve, range, variables, variableInfo, variablesReady, shared } = useDashboard();
+  const { dashboard, resolve, range, variables, variableInfo, variablesReady, shared, dateMetrics: days } = useDashboard();
   // Width only matters coarsely (it sets maxDataPoints); avoid re-querying on every pixel of resize.
   const widthBucket = Math.ceil(widthPx / 100) * 100;
   const request = useMemo(
-    () => (resolve ? { panel, options: { resolve, range, variables, variableInfo, widthPx: widthBucket, dashboard, shared } } : null),
-    [panel, resolve, range, variables, variableInfo, widthBucket, dashboard, shared],
+    () => (resolve ? { panel, options: { resolve, range, variables, variableInfo, widthPx: widthBucket, dashboard, shared, dateMetrics: days } } : null),
+    [panel, resolve, range, variables, variableInfo, widthBucket, dashboard, shared, days],
   );
   // Keyed to the request it answers, so the previous frames stay up while the next query loads.
   const [result, setResult] = useState<{ request: object; frames: DataFrame[]; error?: string } | null>(null);

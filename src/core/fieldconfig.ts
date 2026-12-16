@@ -1,12 +1,17 @@
 import type { DataFrame, Field } from './frame';
+import { isDateUnit } from './format';
 import type { FieldConfig, Panel } from './schema';
 
 /**
  * Effective config for a field: panel defaults, then config the datasource attached
  * to the field, then any matching panel overrides (byName, byRegexp, byFrameRefID, byType).
+ * A field of days keeps the date unit it came with unless the panel's default unit is a date
+ * format too: a panel's "currencyUSD" is for its other fields, its "dateTimeFromNow" is for this one.
  */
 export function resolveFieldConfig(panel: Panel, field: Field, frame: DataFrame, displayName: string): FieldConfig {
-  let config: FieldConfig = mergeConfig(panel.fieldConfig?.defaults ?? {}, field.config ?? {});
+  const defaults = panel.fieldConfig?.defaults ?? {};
+  let config: FieldConfig = mergeConfig(defaults, field.config ?? {});
+  if (isDateUnit(field.config?.unit) && isDateUnit(defaults.unit)) config.unit = defaults.unit;
   for (const o of panel.fieldConfig?.overrides ?? []) {
     if (!fieldMatches(o.matcher, field, frame, displayName)) continue;
     // A property not given a value yet changes nothing.

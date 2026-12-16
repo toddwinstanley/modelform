@@ -1,4 +1,6 @@
+import { DATE_UNIT } from './format';
 import type { DataFrame } from './frame';
+import { isLocalDatasource } from './local';
 import type { Dashboard, DataSourceRef, Panel, Target } from './schema';
 import type { TimeRange } from './time';
 import { calculateInterval, parseDuration } from './time';
@@ -60,6 +62,8 @@ export interface PanelQueryContext {
    * the query runs once. Replace the map whenever the range or variables change.
    */
   shared?: Map<string, Promise<DataFrame[]>>;
+  /** Metrics recorded as days (see dateMetrics): their values show as dates unless the panel picks another date format. */
+  dateMetrics?: ReadonlySet<string>;
 }
 
 const MIXED = '-- Mixed --';
@@ -143,6 +147,8 @@ async function rawQuery(panel: Panel, ctx: PanelQueryContext, signal: AbortSigna
   const groups = new Map<DataSource, QueryRequest['targets']>();
 
   const reused: Promise<DataFrame[]>[] = [];
+  // Targets reading a metric of days, by refId: a sum or a count of days isn't a day.
+  const days = new Set<string>();
 
   for (const target of panel.targets ?? []) {
     if (target.hide) continue;
@@ -161,13 +167,23 @@ async function rawQuery(panel: Panel, ctx: PanelQueryContext, signal: AbortSigna
       resolved.where = where.map((w) => (w && typeof w === 'object' ? { ...w, value: interpolateValues((w as { value?: unknown }).value, interp) } : w));
     else if (where !== undefined) resolved.where = interpolateDeep(where, { ...interp, datasourceType: ref?.type });
     groups.set(ds, [...(groups.get(ds) ?? []), resolved]);
+    const metric = (resolved as { metric?: unknown }).metric;
+    const aggregate = (resolved as { aggregate?: unknown; groupBy?: unknown }).aggregate ?? ((resolved as { groupBy?: unknown }).groupBy === 'text' ? 'count' : 'none');
+    if ((!ref || isLocalDatasource(ref)) && typeof metric === 'string' && ctx.dateMetrics?.has(metric) && aggregate !== 'sum' && aggregate !== 'count' && target.refId)
+      days.add(target.refId);
   }
 
   const results = await Promise.all([
     ...reused,
     ...[...groups].map(([ds, targets]) => ds.query({ targets, range: ctx.range, intervalMs, maxDataPoints }, signal)),
   ]);
-  return results.flat();
+  const frames = results.flat();
+  if (!days.size) return frames;
+  return frames.map((f) =>
+    f.refId && days.has(f.refId)
+      ? { ...f, fields: f.fields.map((x) => (x.type === 'number' && !x.config?.unit ? { ...x, config: { ...x.config, unit: DATE_UNIT } } : x)) }
+      : f,
+  );
 }
 
 /** A `-- Dashboard --` target: the results of panel `target.panelId`, with its transformations if `withTransforms`. */

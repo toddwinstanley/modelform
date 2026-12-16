@@ -170,6 +170,11 @@ export function inputPanels(dashboard: Dashboard): InputPanel[] {
   return panelsOf(dashboard).flatMap((p) => (isInputGroup(p) ? groupFields(p) : isInputPanel(p) ? [p] : []));
 }
 
+/** The metrics the forms record as days (input-date), so charts of them can show dates. */
+export function dateMetrics(forms: Dashboard[]): Set<string> {
+  return new Set(forms.flatMap((f) => inputPanels(f).filter((p) => p.type === 'input-date').map((p) => p.options.metric)));
+}
+
 /**
  * Whether a document is a form or a dashboard: its `kind` when it states one, otherwise a form
  * if it has inputs. Prefer stating `kind`: a guess changes when a form's last input is removed.
