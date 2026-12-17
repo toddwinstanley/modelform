@@ -30,7 +30,7 @@ Forms hold input panels. Each records to a \`metric\` (lowercase words joined wi
 | input-toggle | yes or no (records 1 or 0) | display: "checkbox" (a box to tick, labelled with the title, instead of a switch, e.g. for the items of a shopping list or a checklist; give it h: 2) |
 | input-rating | a score, e.g. 1 to 5 | min, max |
 | input-text | free text | placeholder, suggest (offer earlier values) |
-| input-counter | taps that add up through the day, e.g. glasses of water: each tap saves an entry at once and it shows today's total. In the form's voice fill, each time its title is said counts once, so give it a short name that's easy to say. It only adds (no −), so for a score or anything that goes down, use input-number with display "score" | increment, unit |
+| input-counter | taps that add up through the day, e.g. glasses of water: each tap saves an entry at once and it shows today's total. With \`per: "save"\` it counts toward one Save instead, e.g. rotations counted for a measurement: the count is held in the form from 0, has a − to take a tap back, Save records the total (give \`record: "always"\` to record 0 too), and it starts again from 0. In the form's voice fill, each time its title is said counts once, so give it a short name that's easy to say; several counters can be counted at once. For a score that goes up and down by different amounts, use input-number with display "score" | increment, unit, per, record |
 | input-duration | a length of time, recorded in seconds | placeholder |
 | input-date | a day picked on a calendar, e.g. when something was bought or is due; recorded as a time (noon that day) | default: "today" starts it on today |
 

@@ -69,6 +69,12 @@ export interface InputOptions {
   /** input-counter only: the amount each tap records (default 1). */
   increment?: number;
   /**
+   * input-counter only: what it counts. "day", the default, records each tap at once and shows
+   * today's total. "save" holds the count in the form, from 0, until Save records the total; then
+   * it starts again from 0. A "save" counter has a − to take back a tap, and takes `record`.
+   */
+  per?: 'day' | 'save';
+  /**
    * How the input looks; what it records doesn't change.
    * input-number: "score" shows the value large, with large − and + buttons, for keeping score.
    * The value is held in the form until Save, like any number.
@@ -96,7 +102,7 @@ export const INPUT_OPTION_KEYS: Record<InputType, (keyof InputOptions)[]> = {
   'input-toggle': ['metric', 'display', 'default', 'record'],
   'input-rating': ['metric', 'min', 'max', 'required', 'default', 'record'],
   'input-text': ['metric', 'placeholder', 'suggest', 'suggestWith', 'required', 'default', 'record'],
-  'input-counter': ['metric', 'increment', 'unit'],
+  'input-counter': ['metric', 'increment', 'unit', 'per', 'record'],
   'input-duration': ['metric', 'placeholder', 'required', 'default', 'record'],
   'input-date': ['metric', 'required', 'default', 'record'],
 };
@@ -109,6 +115,9 @@ export type InputPanel = Panel & { type: InputType; options: InputOptions };
 
 /** An input-toggle shown as a checkbox: its title is the box's label, so its card has no title row. */
 export const isCheckbox = (p: Panel): boolean => p.type === 'input-toggle' && p.options?.display === 'checkbox';
+
+/** An input-counter with `per: "save"`: its count is held in the form until Save, like a number's value. */
+export const isSaveCounter = (p: { type: string; options?: { per?: unknown } }): boolean => p.type === 'input-counter' && p.options?.per === 'save';
 
 export const isInputPanel = (p: Panel): p is InputPanel => p.type.startsWith('input-') && !!p.options?.metric;
 
@@ -255,6 +264,7 @@ export function formatDate(ms: number): string {
  * input-date turns "today" and "YYYY-MM-DD" into a day.
  */
 export function literalDefault(panel: InputPanel, now = Date.now()): InputValue | undefined {
+  if (isSaveCounter(panel)) return 0;
   const d = panel.options.default;
   if (d === undefined || d === 'last') return undefined;
   if (panel.type === 'input-date') {

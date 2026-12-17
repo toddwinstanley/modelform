@@ -9,8 +9,9 @@ import { spokenValue } from './speech';
  * values the same way dictation does, so a filler can't put anything in a form that typing couldn't.
  * The user always reviews the result before saving.
  *
- * Groups' fields aren't filled yet. Counters aren't fields: they record when counted, so a session
- * counts how often each one's name was said (countMentions in ruleFill) instead of filling it.
+ * Groups' fields aren't filled yet. Counters aren't fields: a session counts how often each one's
+ * name was said (countMentions in ruleFill) instead of filling it. A counter records when counted,
+ * or with `per: "save"` adds the count to what the form holds until Save.
  */
 
 export type FillFieldType = 'number' | 'text' | 'choice' | 'choices' | 'boolean' | 'duration' | 'date';
@@ -34,6 +35,8 @@ export interface FillCounter {
   key: string;
   label: string;
   increment: number;
+  /** A `per: "save"` counter: counting adds to the count the form holds rather than recording. */
+  held?: boolean;
 }
 
 /** A form's fields for filling, with the panels they came from. */
@@ -59,7 +62,7 @@ export function fillForm(dashboard: Dashboard, choices: Record<string, InputChoi
     if (panels[o.metric] || counters.some((c) => c.key === o.metric)) continue;
     if (p.type === 'input-counter') {
       const increment = typeof o.increment === 'number' && Number.isFinite(o.increment) && o.increment !== 0 ? o.increment : 1;
-      counters.push({ key: o.metric, label: p.title || o.metric, increment });
+      counters.push({ key: o.metric, label: p.title || o.metric, increment, ...(o.per === 'save' ? { held: true } : {}) });
       continue;
     }
     const base = { key: o.metric, label: p.title || o.metric };

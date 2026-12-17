@@ -304,6 +304,90 @@ describe('counting by voice', () => {
     await view.unmount();
   });
 
+  describe('counters per Save', () => {
+    const diff: Dashboard = {
+      title: 'Differential',
+      panels: [
+        at(0, { type: 'input-counter', title: 'Input', options: { metric: 'input', per: 'save', unit: 'turns' } }),
+        at(3, { type: 'input-counter', title: 'Left', options: { metric: 'left', per: 'save', record: 'always' } }),
+        at(6, { type: 'input-counter', title: 'Right', options: { metric: 'right', per: 'save' } }),
+        at(9, { type: 'input-counter', title: 'Water', options: { metric: 'water' } }),
+      ],
+    };
+    // The count as shown: the first part of the counter, before its buttons.
+    const shown = (el: HTMLElement, title: string) => el.querySelector(`[aria-label="${title}"]`)?.firstElementChild?.textContent;
+
+    it('holds what was counted until Save, records the totals together, and starts again from 0', async () => {
+      const store = new MemoryEntryStore();
+      const { speech, hear } = fakeRecognizer();
+      const view = await render(<InputForm dashboard={diff} store={store} speech={speech} />);
+      expect(shown(view.el, 'Input')).toBe('0 turns');
+
+      await tap(button(view.el, 'Fill the form by voice')!);
+      await hear('input input left input water left input');
+      await tap(button(view.el, 'Stop dictating')!);
+      expect(shown(view.el, 'Input')).toBe('4 turns');
+      expect(shown(view.el, 'Left')).toBe('2');
+      expect(shown(view.el, 'Right')).toBe('0');
+      // Only the day counter recorded straight away.
+      expect(await store.list({ metrics: ['input', 'left', 'right'] })).toEqual([]);
+      expect(await total(store, 'water')).toBe(1);
+      expect(view.el.textContent).toContain('Added 4 to Input, 2 to Left, 1 to Water');
+
+      // Counting again adds to what's held.
+      await tap(button(view.el, 'Fill the form by voice')!);
+      await hear('right input');
+      await tap(button(view.el, 'Stop dictating')!);
+      expect(shown(view.el, 'Input')).toBe('5 turns');
+      expect(shown(view.el, 'Right')).toBe('1');
+
+      await tap(button(view.el, 'Save')!);
+      const saved = await store.list({ metrics: ['input', 'left', 'right'] });
+      expect(Object.fromEntries(saved.map((e) => [e.metric, e.value]))).toEqual({ input: 5, left: 2, right: 1 });
+      expect(new Set(saved.map((e) => e.save)).size).toBe(1);
+      expect(shown(view.el, 'Input')).toBe('0 turns');
+      expect(shown(view.el, 'Left')).toBe('0');
+      expect(shown(view.el, 'Right')).toBe('0');
+      await view.unmount();
+    });
+
+    it('takes a count back with Undo', async () => {
+      const store = new MemoryEntryStore();
+      const { speech, hear } = fakeRecognizer();
+      const view = await render(<InputForm dashboard={diff} store={store} speech={speech} />);
+      await tap(button(view.el, 'Fill the form by voice')!);
+      await hear('left left');
+      await tap(button(view.el, 'Stop dictating')!);
+      expect(shown(view.el, 'Left')).toBe('2');
+      await tap(button(view.el, 'Undo')!);
+      expect(shown(view.el, 'Left')).toBe('0');
+      expect(view.el.textContent).toContain('Nothing to save');
+      await view.unmount();
+    });
+
+    it('counts with + and takes a tap back with −, never below 0, and records 0 only when told to', async () => {
+      const store = new MemoryEntryStore();
+      const view = await render(<InputForm dashboard={diff} store={store} speech={null} />);
+      const minus = () => [...view.el.querySelectorAll('[aria-label="Take away 1"]')] as HTMLElement[];
+      const plus = () => [...view.el.querySelectorAll('[aria-label="Add 1"]')] as HTMLElement[];
+      await tap(plus()[0]);
+      await tap(plus()[0]);
+      await tap(minus()[0]);
+      await tap(minus()[0]);
+      await tap(minus()[0]);
+      expect(shown(view.el, 'Input')).toBe('0 turns');
+      await tap(plus()[0]);
+      // Nothing recorded on tap.
+      expect(await store.list({ metrics: ['input'] })).toEqual([]);
+
+      await tap(button(view.el, 'Save')!);
+      const saved = await store.list({ metrics: ['input', 'left', 'right'] });
+      // Left records every Save, so its 0 too; Right wasn't counted, so it isn't recorded.
+      expect(Object.fromEntries(saved.map((e) => [e.metric, e.value]))).toEqual({ input: 1, left: 0 });
+      await view.unmount();
+    });
+  });
+
   it('says it heard nothing to count or fill', async () => {
     const store = new MemoryEntryStore();
     const { speech, hear } = fakeRecognizer();
