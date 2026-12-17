@@ -986,6 +986,14 @@
           "type": "number",
           "description": "input-counter only: the amount each tap records (default 1)."
         },
+        "per": {
+          "type": "string",
+          "enum": [
+            "day",
+            "save"
+          ],
+          "description": "input-counter only: what it counts. \"day\", the default, records each tap at once and shows today's total. \"save\" holds the count in the form, from 0, until Save records the total; then it starts again from 0. A \"save\" counter has a − to take back a tap, and takes `record`."
+        },
         "display": {
           "type": "string",
           "enum": [

@@ -99,6 +99,8 @@ export interface FormDraft {
   edits: Record<string, InputValue>;
 }
 
+const decimalsOf = (n: number) => (String(n).split('.')[1] ?? '').length;
+
 /** "4 to Laps" (or "Laps +4", with ' +') for each counter counted, in the form's order. */
 function describeCounts(counters: FillCounter[], counts: Record<string, number>, join: ' to ' | ' +'): string[] {
   return counters
@@ -173,7 +175,8 @@ let nextItemKey = 1;
 /**
  * A data entry form laid out from dashboard JSON with input-* panels. Edited values are
  * staged until Save, then recorded together at the chosen timestamp, along with the inputs that
- * record every Save (`record: "always"`, and required ones; see recordsEverySave). Counters record immediately on tap.
+ * record every Save (`record: "always"`, and required ones; see recordsEverySave). Counters record immediately on tap,
+ * except `per: "save"` ones, whose count is held like any value.
  */
 export function InputForm({
   dashboard,
@@ -336,17 +339,30 @@ export function InputForm({
       const problem = result.problems[0];
       const problemText = problem ? (problem.key ? `${label(problem.key)}: ${problem.problem.charAt(0).toLowerCase()}${problem.problem.slice(1)}` : problem.problem) : '';
       // Counters record when counted, as a tap does: one entry per mention, now. Undo takes them back.
+      // A "save" counter adds to the count the form holds instead, as its + does; Undo puts the count back.
       const countedKeys = fillable.counters.filter((c) => counts[c.key] > 0);
+      const recorded = countedKeys.filter((c) => !c.held);
+      const held: Record<string, InputValue> = {};
+      for (const c of countedKeys) {
+        if (!c.held) continue;
+        const now = state.value(c.key);
+        held[c.key] = Number(((typeof now === 'number' ? now : 0) + counts[c.key] * c.increment).toFixed(decimalsOf(c.increment)));
+      }
       let added: Entry[] = [];
-      if (countedKeys.length) {
+      if (recorded.length) {
         const now = Date.now();
-        added = await store.add(countedKeys.flatMap((c) => Array.from({ length: counts[c.key] }, () => ({ metric: c.key, ts: now, value: c.increment, text: null }))));
+        added = await store.add(recorded.flatMap((c) => Array.from({ length: counts[c.key] }, () => ({ metric: c.key, ts: now, value: c.increment, text: null }))));
       }
       const addedText = countedKeys.length ? `Added ${describeCounts(fillable.counters, counts, ' to ').join(', ')}` : '';
+      const heldKeys = Object.keys(held);
       if (!keys.length) {
         if (countedKeys.length) {
-          setCounted(added);
-          setBeforeFill(null);
+          setCounted(added.length ? added : null);
+          if (heldKeys.length) {
+            setBeforeFill(edits);
+            setEdits({ ...edits, ...held });
+            setFilled(Object.fromEntries(heldKeys.map((k) => [k, true as const])));
+          } else setBeforeFill(null);
           setStatus(addedText);
           return;
         }
@@ -355,12 +371,12 @@ export function InputForm({
       }
       setCounted(added.length ? added : null);
       setBeforeFill(edits);
-      setEdits({ ...edits, ...result.values });
-      setFilled(Object.fromEntries(keys.map((k) => [k, true as const])));
+      setEdits({ ...edits, ...held, ...result.values });
+      setFilled(Object.fromEntries([...heldKeys, ...keys].map((k) => [k, true as const])));
       const more = result.problems.length > 1 ? ` (+${result.problems.length - 1} more)` : '';
       setStatus(`${addedText ? `${addedText}. ` : ''}Filled ${keys.length} ${keys.length === 1 ? 'field' : 'fields'}. Check, then Save${problem ? `. ${problemText}${more}` : ''}`);
     },
-    [fillable, edits, showVoiceFailure, store],
+    [fillable, edits, showVoiceFailure, store, state],
   );
 
   const voice = useVoiceFill({ speech, lang: speechLang, filler, form: fillable, onFilled, onError: showVoiceFailure });

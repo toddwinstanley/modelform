@@ -71,6 +71,7 @@ function maker(type: string, o: Record<string, unknown>, title = ''): Maker {
     }
     case 'input-counter': {
       const increment = num('increment') ?? 1;
+      if (o.per === 'save') return (next) => [{ value: increment * Math.floor(next() * 8), text: null }];
       return (next) => Array.from({ length: Math.floor(next() * 4) }, () => ({ value: increment, text: null }));
     }
     case 'input-duration':

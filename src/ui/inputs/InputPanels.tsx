@@ -36,7 +36,7 @@ export function InputPanelBody({ panel }: { panel: InputPanel }) {
     case 'input-text':
       return panel.options.suggest ? <SuggestTextInput {...props} /> : <FreeTextInput {...props} />;
     case 'input-counter':
-      return <CounterInput panel={panel} />;
+      return panel.options.per === 'save' ? <SaveCounterInput {...props} /> : <CounterInput panel={panel} />;
     case 'input-duration':
       return <DurationInput {...props} />;
     case 'input-date':
@@ -701,6 +701,58 @@ function CounterInput({ panel }: { panel: InputPanel }) {
   );
 }
 
+/**
+ * A `per: "save"` counter: + adds to the count the form holds, − takes a tap back, and Save records
+ * the total, after which it starts again from 0.
+ */
+function SaveCounterInput({ panel, value, onChange }: InputProps) {
+  const theme = useDashTheme();
+  const { unit } = panel.options;
+  const increment = typeof panel.options.increment === 'number' && Number.isFinite(panel.options.increment) && panel.options.increment > 0 ? panel.options.increment : 1;
+  const count = typeof value === 'number' ? value : 0;
+  const places = decimalsOf(increment);
+  const by = (n: number) => onChange(Math.max(0, Number((count + n).toFixed(places))));
+  const view = useRef<ViewInstance>(null);
+  useFormField(view);
+  return (
+    <View
+      ref={view}
+      style={styles.counter}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={panel.title}
+      accessibilityValue={{ text: `${count}${unit ? ` ${unitFor(count, unit)}` : ''}` }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => by(e.nativeEvent.actionName === 'increment' ? increment : -increment)}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.counterValue, { color: theme.text }]}>
+          {count}
+          {unit ? <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={{ fontSize: 14, color: theme.textMuted }}>{` ${unitFor(count, unit)}`}</Text> : null}
+        </Text>
+      </View>
+      <Pressable
+        onPress={() => by(-increment)}
+        disabled={count <= 0}
+        accessibilityRole="button"
+        accessibilityLabel={`Take away ${increment}`}
+        hitSlop={4}
+        style={({ pressed }) => [styles.counterMinus, { borderColor: theme.border, backgroundColor: pressed ? theme.grid : theme.surface, opacity: count <= 0 ? 0.4 : 1 }]}
+      >
+        <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={[styles.counterBtnText, { color: theme.text }]}>−</Text>
+      </Pressable>
+      <Pressable
+        onPress={() => by(increment)}
+        accessibilityRole="button"
+        accessibilityLabel={`Add ${increment}`}
+        style={({ pressed }) => [styles.counterBtn, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
+      >
+        <Text maxFontSizeMultiplier={CONTROL_TEXT_MAX} style={styles.counterBtnText}>+{increment}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   dictated: { flex: 1, gap: 4 },
@@ -752,6 +804,7 @@ const styles = StyleSheet.create({
   counterValue: { fontSize: 28, fontWeight: '600', fontVariant: ['tabular-nums'] },
   counterBtn: { paddingHorizontal: 20, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   counterBtnText: { color: '#fff', fontSize: 18, fontWeight: '700' },
+  counterMinus: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   score: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   scoreMinus: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   scoreMinusText: { fontSize: 26, fontWeight: '600' },
