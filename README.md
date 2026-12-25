@@ -202,6 +202,20 @@ const filler = modelFiller((instructions, prompt, schema) => myModel.generate({ 
 
 `filler={null}` turns whole-form filling off and keeps per-field dictation. Groups' fields and counters aren't filled.
 
+### Describing an app by voice
+
+`describeApp(said, draft?)` turns a description into an `AppDraft`: "I want to track my weight in kilos, my mood out of
+5, whether I meditated and how long I slept" gives a number in kg, a 1–5 rating, a toggle and a duration. It reads cue
+words ("in kilos", "out of 10", "from 1 to 10", "whether", "did I", "how long", "how many", "glasses of", "notes",
+"which meal, breakfast, lunch or dinner", "the date of"), and works without commas, as recognizers often leave them
+out. A thing with no cue ("coffee") becomes a number marked `guessed`; a phrase it can't read is listed in `missed`
+rather than turned into a field. Pass the draft back to refine it: "also water in glasses" adds a field, "no, mood out of
+10" replaces one (keeping its metric), "remove meditation" takes one out, and "call it Daily log" names the app.
+`retypeField` changes a field's type for a preview's type picker, and `draftTemplate(draft)` makes a template from it
+(the form, a dashboard charting what can be charted, and a tab each) for the usual template preview. An
+`AppDescriber`, `(said, draft?) => Promise<AppDraft>`, is the shape a model describer takes; `ruleDescriber` is the
+default. `DESCRIBE_HINTS` are words to give the recognizer.
+
 ## Bundled dashboards
 
 `modelform dashboards [dir] [--watch]` writes an `index.ts` that imports every `.json` file in a folder, so
