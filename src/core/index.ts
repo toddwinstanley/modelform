@@ -31,4 +31,5 @@ export * from './panelOptions';
 export * from './sample';
 export * from './snippets';
 export * from './templates';
+export * from './describe';
 export * from './authoring';
