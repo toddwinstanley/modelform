@@ -79,4 +79,9 @@ export const DESCRIBE_CASES: DescribeCase[] = [
   { said: 'weight in kilos mood out of 5', fields: [], missed: ['weight in kilos mood out of 5'] },
   { said: 'the quick brown fox jumps over the lazy dog', fields: [], missed: ['the quick brown fox jumps over the lazy dog'] },
   { said: 'how long and thanks', fields: [], missed: ['how long'] },
+  {
+    // Hours counted are a time, not a count of hours.
+    said: 'how many hours I slept and how many minutes of reading',
+    fields: [f('Sleep', 'input-duration'), f('Reading', 'input-duration')],
+  },
 ];

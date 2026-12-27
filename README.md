@@ -216,6 +216,20 @@ rather than turned into a field. Pass the draft back to refine it: "also water i
 `AppDescriber`, `(said, draft?) => Promise<AppDraft>`, is the shape a model describer takes; `ruleDescriber` is the
 default. `DESCRIBE_HINTS` are words to give the recognizer.
 
+`describeEdit(doc, kind, said, appFields?)` reads what was said as changes to an existing form or dashboard, for
+`applyChanges`: "add a comments field", "also water in glasses", "remove meditation", "rename mood to energy", "make
+mood out of 10", "change weight to pounds", "make coffee a count", "turn meditation into a checkbox", "add snack to
+meal", "move sleep to the top", "move coffee after weight", and on a dashboard "add a chart of weight" or "chart coffee
+per week" (from `appFields`, the app's fields). Names are the document's own field titles or keys, compared loosely,
+and "it" is the field named last. It returns `{ changes, missed, guessed }`: a phrase naming no field, or more than
+one, is in `missed` rather than guessed at, and a field added with no cue ("add stretching") is listed in `guessed`.
+`ruleEditDescriber` is the default `EditDescriber`, and `EDIT_HINTS` are its recognizer words.
+
+`applyChanges(doc, kind, changes, appMetrics)` makes a list of `DocChange`s (`add_field`, `update_field`,
+`remove_field`, `move_field`, `add_panel`, `remove_panel`, `move_panel`) on a copy of a document, all or nothing,
+and says what each did ("Mood: max 5 → 10", "added Water (counter)") for `changeSummary` to join into one line. A
+change that can't be made throws a `ChangeError` saying why. A field's key never changes, so renaming keeps its entries.
+
 ## Bundled dashboards
 
 `modelform dashboards [dir] [--watch]` writes an `index.ts` that imports every `.json` file in a folder, so
