@@ -207,10 +207,11 @@ const filler = modelFiller((instructions, prompt, schema) => myModel.generate({ 
 `describeApp(said, draft?)` turns a description into an `AppDraft`: "I want to track my weight in kilos, my mood out of
 5, whether I meditated and how long I slept" gives a number in kg, a 1–5 rating, a toggle and a duration. It reads cue
 words ("in kilos", "out of 10", "from 1 to 10", "whether", "did I", "how long", "how many", "glasses of", "notes",
-"which meal, breakfast, lunch or dinner", "the date of"), and works without commas, as recognizers often leave them
+"which meal, breakfast, lunch or dinner", "tasting notes: chocolate, fruity or nutty", "the date of"), and works without commas, as recognizers often leave them
 out. A thing with no cue ("coffee") becomes a number marked `guessed`; a phrase it can't read is listed in `missed`
-rather than turned into a field. Pass the draft back to refine it: "also water in glasses" adds a field, "no, mood out of
-10" replaces one (keeping its metric), "remove meditation" takes one out, and "call it Daily log" names the app.
+rather than turned into a field. A choice list allows more than one pick (`multi`) when that's said: "symptoms, any of
+headache, nausea or fatigue", "flavors: …, all that apply". Pass the draft back to refine it: "also water in glasses" adds a field, "no, mood out of
+10" replaces one (keeping its metric), "remove meditation" takes one out, and "call it Daily log" or "title Daily log" names the app.
 `retypeField` changes a field's type for a preview's type picker, and `draftTemplate(draft)` makes a template from it
 (the form, a dashboard charting what can be charted, and a tab each) for the usual template preview. An
 `AppDescriber`, `(said, draft?) => Promise<AppDraft>`, is the shape a model describer takes; `ruleDescriber` is the
@@ -218,7 +219,7 @@ default. `DESCRIBE_HINTS` are words to give the recognizer.
 
 `describeEdit(doc, kind, said, appFields?)` reads what was said as changes to an existing form or dashboard, for
 `applyChanges`: "add a comments field", "also water in glasses", "remove meditation", "rename mood to energy", "make
-mood out of 10", "change weight to pounds", "make coffee a count", "turn meditation into a checkbox", "add snack to
+mood out of 10", "change weight to pounds", "make coffee a count", "make meal multi-select" (or "pick one"), "turn meditation into a checkbox", "add snack to
 meal", "move sleep to the top", "move coffee after weight", and on a dashboard "add a chart of weight" or "chart coffee
 per week" (from `appFields`, the app's fields). Names are the document's own field titles or keys, compared loosely,
 and "it" is the field named last. It returns `{ changes, missed, guessed }`: a phrase naming no field, or more than

@@ -12,6 +12,7 @@ export interface DescribeCase {
   missed?: string[];
 }
 
+const ch = (label: string) => ({ label, value: label.toLowerCase().replace(/\s+/g, '-') });
 const f = (title: string, type: DescribedField['type'], options: DescribedField['options'] = {}, guessed?: boolean) => ({
   title,
   type,
@@ -75,6 +76,22 @@ export const DESCRIBE_CASES: DescribeCase[] = [
   { said: 'my focus out of 100', fields: [f('Focus', 'input-slider', { min: 0, max: 100 })] },
   { said: 'sleep in hours and reading in pages', fields: [f('Sleep', 'input-duration'), f('Reading', 'input-number', { unit: 'pages', min: 0 })] },
   { said: 'meal: breakfast, lunch or dinner', fields: [f('Meal', 'input-select', { choices: [{ label: 'Breakfast', value: 'breakfast' }, { label: 'Lunch', value: 'lunch' }, { label: 'Dinner', value: 'dinner' }] })] },
+  // Choice lists with a name of a few words, said with a colon, a cue, "which" or a last "or".
+  { said: 'tasting notes: chocolate, fruity or nutty', fields: [f('Tasting notes', 'input-select', { choices: [ch('Chocolate'), ch('Fruity'), ch('Nutty')] })] },
+  { said: 'tasting notes, chocolate, fruity or nutty', fields: [f('Tasting notes', 'input-select', { choices: [ch('Chocolate'), ch('Fruity'), ch('Nutty')] })] },
+  { said: 'symptoms: headache, nausea, fatigue', fields: [f('Symptoms', 'input-select', { choices: [ch('Headache'), ch('Nausea'), ch('Fatigue')] })] },
+  { said: 'which flavors, dark chocolate, red fruit and nuts', fields: [f('Flavors', 'input-select', { choices: [ch('Dark chocolate'), ch('Red fruit'), ch('Nuts')] })] },
+  // More than one can be picked when that's said.
+  { said: 'flavors, any of chocolate, fruity or nutty', fields: [f('Flavors', 'input-select', { choices: [ch('Chocolate'), ch('Fruity'), ch('Nutty')], multi: true })] },
+  { said: 'symptoms: headache, nausea and fatigue, all that apply', fields: [f('Symptoms', 'input-select', { choices: [ch('Headache'), ch('Nausea'), ch('Fatigue')], multi: true })] },
+  {
+    said: 'I want to track tasting notes, pick any of chocolate, fruity or nutty and my mood out of 5',
+    fields: [f('Tasting notes', 'input-select', { choices: [ch('Chocolate'), ch('Fruity'), ch('Nutty')], multi: true }), f('Mood', 'input-rating', { min: 1, max: 5 })],
+  },
+  // After a colon, commas alone are enough.
+  { said: 'tasting notes: chocolate, fruity, nutty', fields: [f('Tasting notes', 'input-select', { choices: [ch('Chocolate'), ch('Fruity'), ch('Nutty')] })] },
+  // The app's name.
+  { said: 'title espresso dial in', title: 'Espresso dial in', fields: [] },
   // Speech often has no commas: a scale or a known unit ends a thing, and the next one starts after it.
   { said: 'weight in kilos mood out of 5', fields: [f('Weight', 'input-number', { unit: 'kg', min: 0, step: 0.1 }), f('Mood', 'input-rating', { min: 1, max: 5 })] },
   {

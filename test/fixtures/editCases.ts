@@ -152,6 +152,22 @@ export const EDIT_CASES: EditCase[] = [
       },
     ],
   },
+  // More than one choice, or back to one.
+  { said: 'make meal multi-select', changes: [{ op: 'update_field', field: 'meal', options: { multi: true } }] },
+  { said: 'make meal pick one', changes: [] },
+  {
+    said: 'add symptoms, any of headache, nausea or fatigue',
+    changes: [
+      {
+        op: 'add_field',
+        field: {
+          type: 'input-select',
+          title: 'Symptoms',
+          options: { metric: 'symptoms', choices: [{ label: 'Headache', value: 'headache' }, { label: 'Nausea', value: 'nausea' }, { label: 'Fatigue', value: 'fatigue' }], multi: true },
+        },
+      },
+    ],
+  },
   // A type with no cue is added only when "add" was said, and is pointed out as a guess.
   { said: 'add stretching', changes: [{ op: 'add_field', field: { type: 'input-number', title: 'Stretching', options: { metric: 'stretching', min: 0 } } }], guessed: ['stretching'] },
   { said: 'stretching', changes: [], missed: ['stretching'] },
