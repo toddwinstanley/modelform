@@ -185,11 +185,11 @@ const rangeField = (title: string, min: number, max: number, said: string): Read
       : { missed: true };
 
 /** One phrase, read: a field, the app's name, a field to remove, or not understood. */
-function readPhrase(raw: string, choiceLists: { title: string; choices: InputChoice[] }[]): Read {
+function readPhrase(raw: string, choiceLists: ChoiceList[]): Read {
   let p = raw.trim();
   if (!p || IGNORE.test(p)) return null;
 
-  const named = /^(?:call(?:ed)? it|name it|named|call the app|it'?s called|the app is called)\s+(.+)$/.exec(p);
+  const named = /^(?:call(?:ed)? it|name it|named|call the app|it'?s called|the app is called|title it|title|titled|the (?:title|name) is|the app'?s (?:title|name) is)\s+(.+)$/.exec(p);
   if (named) return { title: capitalize(named[1]) };
 
   p = p.replace(/^(?:(?:ok(?:ay)?|so|um+|uh+|well|actually|oh|please|and|also|then|can you|could you|let's|lets)\b[\s,]*)+/, '');
@@ -203,12 +203,14 @@ function readPhrase(raw: string, choiceLists: { title: string; choices: InputCho
 
   p = p.replace(LEAD, '').replace(TAIL, '').trim();
   if (!p || IGNORE.test(p)) return null;
+  // A colon left over is a list that ran into something else: "tasting notes: chocolate, fruity, nutty mood out of 5".
+  if (p.includes(':')) return { missed: true };
 
   const marker = /§(\d+)§/.exec(p);
   if (marker) {
     const list = choiceLists[Number(marker[1])];
     const rest = p.replace(marker[0], '').replace(LEAD, '').trim();
-    return rest ? { missed: true } : field(list.title, 'input-select', { choices: list.choices }, raw.trim());
+    return rest ? { missed: true } : field(list.title, 'input-select', { choices: list.choices, ...(list.multi && { multi: true }) }, raw.trim());
   }
 
   // The app itself: "a sleep tracker", "my workout log".
@@ -309,8 +311,27 @@ function readPhrase(raw: string, choiceLists: { title: string; choices: InputCho
 // Splitting what was said into phrases.
 
 /** One-word choices, the last after "or": "breakfast, lunch or dinner", "run ride or swim". */
-const ITEM = String.raw`(?!(?:and|or|not|nothing|i|it|we|my|the|a|an)\b)[\p{L}][\p{L}'-]*`;
+const ITEM = String.raw`(?!(?:and|or|not|nothing|i|it|we|my|the|a|an|any|all|pick|choose)\b)[\p{L}][\p{L}'-]*`;
 const LIST = String.raw`${ITEM}(?:,?\s+(?:or\s+)?${ITEM})*?,?\s+or\s+${ITEM}`;
+/** A word of a choice list's name: not a joining word, a cue or "my". */
+const NAME_WORD = String.raw`(?!(?:and|or|not|nor|of|in|out|to|from|with|for|on|at|by|is|was|are|i|it|we|my|the|a|an|any|pick|choose|select|one|some|all|either|which|what|that|this|how|whether|if|did|call|name)\b)[\p{L}][\p{L}'-]*`;
+/** A choice of up to three words: "dark chocolate". */
+const CITEM = String.raw`${ITEM}(?:\s+${ITEM}){0,2}`;
+/** Choices with commas or a last "or"/"and": "chocolate, fruity or nutty", "headache, nausea, fatigue". */
+const CLIST = String.raw`(?:${CITEM}(?:\s*,\s*${CITEM})*,?\s+(?:or|and)\s+${ITEM}|${CITEM}(?:\s*,\s*${CITEM}){2,})`;
+/** Cues that more than one choice can be picked. */
+const MULTI_CUE = String.raw`(?:any of|pick any(?: of)?|choose any(?: of)?|select any(?: of)?|one or more of|some of|any combination of|multiple choice(?: of)?|multi-?select(?: of)?|check all that apply(?: of)?)`;
+const ONE_CUE = String.raw`(?:either|one of|pick one(?: of)?|choose one(?: of)?)`;
+const MULTI_TAIL = String.raw`(?:,?\s+(?:any|all) (?:that|which|of which) appl(?:y|ies)|,?\s+pick any|,?\s+as many as apply|,?\s+(?:or|and) more|,?\s+(?:any|all) of them)`;
+/**
+ * A named choice list said with a colon or a cue, the name up to three words: "tasting notes: chocolate,
+ * fruity or nutty", "symptoms, any of headache, nausea or fatigue", "flavors: …, all that apply". It ends
+ * where the phrase does, so a list running into the next thing is left alone.
+ */
+const NAMED_LIST = new RegExp(
+  String.raw`((?:which|what)\s+(?:kind of\s+|type of\s+|sort of\s+)?)?(${NAME_WORD}(?:\s+${NAME_WORD}){0,2})(?:\s+(?:is|was|are))?(\s*:)?,?\s*(?:(${MULTI_CUE})|(${ONE_CUE}))?[:,]?\s+(${CLIST})(${MULTI_TAIL})?(?=\s*(?:[,.;!?]|$)|\s+(?:and|then|also|plus|with)\s)`,
+  'gu',
+);
 /** A choice list and the name before it: "which meal …", "the type of workout …", "meal, either …", "meal: …". */
 const CHOICE_LIST = new RegExp(
   String.raw`(?:(?:which|what)\s+(?:kind of\s+|type of\s+|sort of\s+)?(${ITEM})(?:\s+(?:it|i|we)\s+(?:was|had|did|do|have|ate|took|used|played))?|(?:the\s+)?(?:type|kind|sort)\s+of\s+(${ITEM})(?:\s+(?:it|i|we)\s+(?:was|did|had|do))?|(${ITEM})(?:\s+(?:is|was|as))?,?\s+(?:either|one of)|(${ITEM}):)[,:]?\s+(${LIST})\b`,
@@ -364,9 +385,34 @@ function splitAtStarts(piece: string): string[] {
   return out.map((p) => p.join(' ')).filter(Boolean);
 }
 
+/** A choice list said, set aside while the rest is split into phrases. */
+interface ChoiceList {
+  title: string;
+  choices: InputChoice[];
+  /** More than one can be picked. */
+  multi?: boolean;
+}
+
+/** The choices of a list said: "chocolate, fruity or nutty", each once. */
+function choicesOf(list: string): InputChoice[] {
+  // With commas, a choice can be a few words ("dark chocolate"); without, each word is one ("run ride or swim").
+  const parts = /,|\sand\s/.test(list) ? list.split(/\s*,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+/) : list.split(/\s+(?:or\s+)?/);
+  const labels = [...new Set(parts.map((s) => s.trim()).filter((s) => s && s !== 'or' && s !== 'and'))];
+  const used = new Set<string>();
+  return labels.map((l) => {
+    let value = slugOf(l);
+    for (let n = 2; used.has(value); n++) value = `${slugOf(l)}-${n}`;
+    used.add(value);
+    return { label: capitalize(l), value };
+  });
+}
+
+/** Words a choice list's name can't start with: what led up to it ("I want to track tasting notes: …"). */
+const LEAD_WORDS = new Set(['track', 'tracks', 'log', 'logs', 'record', 'records', 'keep', 'want', 'wanna', 'like', 'need', 'also', 'plus', 'then', 'so', 'okay', 'ok', 'well', 'add', 'include', 'just', 'please']);
+
 /** What was said, as phrases (each one thing), with choice lists set aside. */
-function phrasesOf(said: string): { phrases: string[]; lists: { title: string; choices: InputChoice[] }[] } {
-  const lists: { title: string; choices: InputChoice[] }[] = [];
+function phrasesOf(said: string): { phrases: string[]; lists: ChoiceList[] } {
+  const lists: ChoiceList[] = [];
   const text = said
     .toLowerCase()
     .replace(/[’‘]/g, "'")
@@ -375,16 +421,22 @@ function phrasesOf(said: string): { phrases: string[]; lists: { title: string; c
     // "out of 5 stars", "1-5": the same scales said another way.
     .replace(/\b(out of \S+) (?:stars?|points?)\b/g, '$1')
     .replace(/(?<![\w.-])(\d+)\s*[-–]\s*(\d+)(?![\w.-])/g, 'from $1 to $2')
+    .replace(NAMED_LIST, (all, which: string | undefined, name: string, colon: string | undefined, multi: string | undefined, one: string | undefined, list: string, tail: string | undefined) => {
+      // A colon, a cue or "which" says it's a list, and so do choices ending "… or c" after a comma: things to
+      // track are listed with "and", choices with "or" ("tasting notes, chocolate, fruity or nutty").
+      const choicesSaid = !which && !colon && !multi && !one && !tail && all.includes(`${name},`) && /\sor\s+\S+$/.test(list) && list.includes(',');
+      if (!which && !colon && !multi && !one && !tail && !choicesSaid) return all;
+      // After "which" alone, a comma has to end the name ("which coffee beans, …"); otherwise the older read below
+      // finds where it ends ("which meal breakfast lunch or dinner").
+      if (which && !colon && !multi && !one && !tail && !all.includes(`${name},`)) return all;
+      const ws = words(name);
+      const lead: string[] = [];
+      while (ws.length > 1 && (LEAD_WORDS.has(ws[0]) || numberIn(ws[0]) != null)) lead.push(ws.shift()!);
+      lists.push({ title: capitalize(ws.join(' ')), choices: choicesOf(list), ...((multi || tail) && { multi: true }) });
+      return `${lead.join(' ')} , §${lists.length - 1}§ , `;
+    })
     .replace(CHOICE_LIST, (_all, a, b, c, d, list: string) => {
-      const labels = [...new Set(list.split(/,?\s+(?:or\s+)?|,\s*/).map((s) => s.trim()).filter((s) => s && s !== 'or'))];
-      const used = new Set<string>();
-      const choices = labels.map((l) => {
-        let value = slugOf(l);
-        for (let n = 2; used.has(value); n++) value = `${slugOf(l)}-${n}`;
-        used.add(value);
-        return { label: capitalize(l), value };
-      });
-      lists.push({ title: capitalize(a ?? b ?? c ?? d), choices });
+      lists.push({ title: capitalize(a ?? b ?? c ?? d), choices: choicesOf(list) });
       return ` , §${lists.length - 1}§ , `;
     });
   const phrases = text
@@ -480,7 +532,7 @@ export function retypeField(f: DescribedField, type: InputType): DescribedField 
 /** Words the recognizer should expect when describing an app. */
 export const DESCRIBE_HINTS = [
   'out of', 'whether', 'how long', 'how many', 'how much', 'notes', 'yes or no', 'which', 'either',
-  'kilos', 'pounds', 'miles', 'kilometres', 'glasses', 'cups', 'hours', 'minutes', 'remove', 'call it',
+  'kilos', 'pounds', 'miles', 'kilometres', 'glasses', 'cups', 'hours', 'minutes', 'remove', 'call it', 'any of', 'all that apply',
 ];
 
 // Drafts as templates.
@@ -630,6 +682,8 @@ const TYPE_WORDS: [RegExp, InputType, Partial<InputOptions>?][] = [
   [/^(?:text|note|notes|text field|comment)$/, 'input-text'],
   [/^date$/, 'input-date'],
   [/^(?:duration|time|timer|length of time)$/, 'input-duration'],
+  [/^(?:multi-?select|multiple choice|multi choice|checklist|pick any|pick many|multi-?pick)$/, 'input-select', { multi: true }],
+  [/^(?:single choice|single select|pick one|one choice)$/, 'input-select', { multi: undefined }],
   [/^(?:choice|list|dropdown|pick list|select)$/, 'input-select'],
 ];
 
@@ -642,7 +696,7 @@ const CUE_KEYS: Partial<Record<InputType, (keyof InputOptions)[]>> = {
   'input-rating': ['min', 'max'],
   'input-slider': ['min', 'max'],
   'input-counter': ['unit'],
-  'input-select': ['choices'],
+  'input-select': ['choices', 'multi'],
 };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -773,10 +827,14 @@ export function describeEdit(doc: Dashboard, kind: 'form' | 'dashboard', said: s
           const options: Record<string, unknown> = { ...next, ...extra };
           // What the old type had and the new one doesn't read goes.
           for (const k of Object.keys(f.options ?? {})) if (!(k in options) && k !== 'metric') options[k] = null;
-          for (const [k, v] of Object.entries(options)) if (same(v, (f.options as Record<string, unknown> | undefined)?.[k])) delete options[k];
+          for (const [k, v] of Object.entries(options)) {
+            if (same(v, (f.options as Record<string, unknown> | undefined)?.[k])) delete options[k];
+            // Left out ("pick one" takes multi away): null clears it.
+            else if (v === undefined) options[k] = null;
+          }
           done({ op: 'update_field', field: f.metric, ...(type !== f.type && { type }), ...(Object.keys(options).length && { options }) }, f);
           f.type = type;
-          f.options = { ...next, ...extra } as AppField['options'];
+          f.options = JSON.parse(JSON.stringify({ ...next, ...extra })) as AppField['options'];
         }
         continue;
       }
@@ -878,4 +936,4 @@ export function describeEdit(doc: Dashboard, kind: 'form' | 'dashboard', said: s
 export const ruleEditDescriber: EditDescriber = async (doc, kind, said, appFields) => describeEdit(doc, kind, said, appFields);
 
 /** Words the recognizer should expect when editing: the describing words and the editing verbs. */
-export const EDIT_HINTS = [...DESCRIBE_HINTS, 'rename', 'move', 'to the top', 'to the bottom', 'before', 'after', 'chart of', 'a count', 'a checkbox'];
+export const EDIT_HINTS = [...DESCRIBE_HINTS, 'rename', 'move', 'to the top', 'to the bottom', 'before', 'after', 'chart of', 'a count', 'a checkbox', 'multi-select', 'pick one'];
