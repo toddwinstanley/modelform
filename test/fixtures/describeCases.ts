@@ -75,8 +75,27 @@ export const DESCRIBE_CASES: DescribeCase[] = [
   { said: 'my focus out of 100', fields: [f('Focus', 'input-slider', { min: 0, max: 100 })] },
   { said: 'sleep in hours and reading in pages', fields: [f('Sleep', 'input-duration'), f('Reading', 'input-number', { unit: 'pages', min: 0 })] },
   { said: 'meal: breakfast, lunch or dinner', fields: [f('Meal', 'input-select', { choices: [{ label: 'Breakfast', value: 'breakfast' }, { label: 'Lunch', value: 'lunch' }, { label: 'Dinner', value: 'dinner' }] })] },
-  // Two cues run together, with nothing between them: left out rather than guessed.
-  { said: 'weight in kilos mood out of 5', fields: [], missed: ['weight in kilos mood out of 5'] },
+  // Speech often has no commas: a scale or a known unit ends a thing, and the next one starts after it.
+  { said: 'weight in kilos mood out of 5', fields: [f('Weight', 'input-number', { unit: 'kg', min: 0, step: 0.1 }), f('Mood', 'input-rating', { min: 1, max: 5 })] },
+  {
+    said: 'dose in grams yield in grams distribution effort out of five taste out of 10 and notes',
+    fields: [
+      f('Dose', 'input-number', { unit: 'g', min: 0 }),
+      f('Yield', 'input-number', { unit: 'g', min: 0 }),
+      f('Distribution effort', 'input-rating', { min: 1, max: 5 }),
+      f('Taste', 'input-rating', { min: 1, max: 10 }),
+      f('Notes', 'input-text'),
+    ],
+  },
+  // A scale after a pause belongs to the thing before it.
+  { said: 'Distribution effort. Out of five.', fields: [f('Distribution effort', 'input-rating', { min: 1, max: 5 })] },
+  { said: 'sleep quality, 1 to 10', fields: [f('Sleep quality', 'input-rating', { min: 1, max: 10 })] },
+  // Scales said other ways.
+  { said: 'taste out of 5 stars', fields: [f('Taste', 'input-rating', { min: 1, max: 5 })] },
+  { said: 'effort 1-5', fields: [f('Effort', 'input-rating', { min: 1, max: 5 })] },
+  { said: 'add crema out of five', fields: [f('Crema', 'input-rating', { min: 1, max: 5 })] },
+  // Bare names run together can't be told apart: left out rather than guessed.
+  { said: 'grind size dose yield', fields: [], missed: ['grind size dose yield'] },
   { said: 'the quick brown fox jumps over the lazy dog', fields: [], missed: ['the quick brown fox jumps over the lazy dog'] },
   { said: 'how long and thanks', fields: [], missed: ['how long'] },
   {

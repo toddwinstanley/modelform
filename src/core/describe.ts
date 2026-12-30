@@ -77,7 +77,7 @@ const sameName = (a: string, b: string) => {
 
 /** Filler a phrase starts with: "okay so I'd like to keep track of …", "also", "an app for …". */
 const LEAD =
-  /^(?:(?:ok(?:ay)?|so|um+|uh+|er+|well|hey|right|actually|oh|please|and|also|plus|then|i'd|i|we|want|wanna|like|would|need|to|keep|track|tracks|of|log|logs|record|records|let me|let's|lets|can|could|you|make|me|create|build|an|a|app|form|that|for|some|just|be able|able|start|starting|with)\b\s*)+/;
+  /^(?:(?:ok(?:ay)?|so|um+|uh+|er+|well|hey|right|actually|oh|please|and|also|plus|then|i'd|i|we|want|wanna|like|would|need|to|keep|track|tracks|of|log|logs|record|records|let me|let's|lets|can|could|you|make|me|create|build|an|a|app|form|that|for|some|just|be able|able|start|starting|with|add|include)\b\s*)+/;
 /** Filler a phrase ends with. */
 const TAIL = /\s+(?:(?:a|per|each|every) (?:day|week|night|morning|evening|time)|daily|today|too|as well|please|each time|every time)$/;
 /** Phrases that aren't things to track. */
@@ -88,6 +88,8 @@ const NOT_A_NAME = /\b(?:out of|in|how|whether|if|did|number of|or|and|from|to|s
 const MEASURE_UNITS: Record<string, string[]> = {
   kg: ['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms'],
   lb: ['lb', 'lbs', 'pound', 'pounds'],
+  g: ['g', 'gram', 'grams'],
+  oz: ['oz', 'ounce', 'ounces'],
   km: ['km', 'kms', 'k', 'kilometer', 'kilometers', 'kilometre', 'kilometres'],
   mi: ['mi', 'mile', 'miles'],
   m: ['m', 'meter', 'meters', 'metre', 'metres'],
@@ -239,7 +241,10 @@ function readPhrase(raw: string, choiceLists: { title: string; choices: InputCho
     const max = numberIn(m[2]);
     return t && max != null ? rangeField(t, max > 10 ? 0 : 1, max, said) : { missed: true };
   }
-  if ((m = /^(?:rate\s+(?:how\s+)?)?(.+?)\s+(?:from|on a scale (?:of|from)|between)\s+(\S+)\s+(?:to|and)\s+(\S+)$/.exec(p))) {
+  if (
+    (m = /^(?:rate\s+(?:how\s+)?)?(.+?)\s+(?:from|on a scale (?:of|from)|between)\s+(\S+)\s+(?:to|and)\s+(\S+)$/.exec(p)) ||
+    ((m = /^(?:rate\s+(?:how\s+)?)?(.+?)\s+(\S+)\s+to\s+(\S+)$/.exec(p)) && numberIn(m[2]) != null)
+  ) {
     const t = nameOf(m[1]);
     const min = numberIn(m[2]);
     const max = numberIn(m[3]);
@@ -297,7 +302,8 @@ function readPhrase(raw: string, choiceLists: { title: string; choices: InputCho
   // Anything else that reads as a name is an amount, marked guessed.
   const amount = /^how much (.+)$/.exec(p);
   const t = nameOf(amount ? amount[1] : p);
-  return t ? field(t, 'input-number', { min: 0 }, said, true) : { missed: true };
+  // A long name with no cue is more likely several things run together ("grind size dose yield").
+  return t && words(t).length <= 3 ? field(t, 'input-number', { min: 0 }, said, true) : { missed: true };
 }
 
 // Splitting what was said into phrases.
@@ -315,6 +321,27 @@ const CHOICE_LIST = new RegExp(
 const endsAmount = (w: string) =>
   /^\d/.test(w) || numberIn(w) != null || COUNT_UNITS.has(w) || TIME_UNITS.has(w) || Object.values(MEASURE_UNITS).some((ws) => ws.includes(w));
 
+/**
+ * Whether the words before `i` end a scale or a unit ("… out of five", "… 1 to 5", "… in grams"),
+ * after which, said without a pause, the next thing starts: "dose in grams yield in grams".
+ */
+function endsQualifier(ws: string[], i: number): boolean {
+  const [a, b, c] = [ws[i - 3], ws[i - 2], ws[i - 1]];
+  if (numberIn(c) != null) return (a === 'out' && b === 'of') || (b === 'to' && numberIn(a) != null);
+  return b === 'in' && i >= 3 && (measureUnit(c) != null || TIME_UNITS.has(c) || COUNT_UNITS.has(c));
+}
+/** Words that carry on a scale or unit rather than start something new. */
+const CONTINUES = new Set(['or', 'and', 'per', 'a', 'each', 'every', 'daily', 'too', 'please', 'today', 'as', 'of']);
+/** A phrase that's only a scale or unit, said after a pause: it belongs to the phrase before. */
+const QUALIFIER_ONLY = /^(?:out of \S+|(?:(?:from|on a scale (?:of|from)|between) )?\S+ to \S+|in \S+)$/;
+const qualifierOnly = (p: string) => {
+  if (!QUALIFIER_ONLY.test(p)) return false;
+  const ws = words(p);
+  if (ws[0] === 'in') return ws.length === 2 && (measureUnit(ws[1]) != null || TIME_UNITS.has(ws[1]) || COUNT_UNITS.has(ws[1]));
+  if (ws[0] === 'out') return numberIn(ws[2]) != null;
+  return numberIn(ws[ws.length - 1]) != null && numberIn(ws[ws.length - 3]) != null;
+};
+
 /** Words a new phrase starts with when nothing separates it: "weight in kilos my mood out of 5". */
 function splitAtStarts(piece: string): string[] {
   const ws = words(piece);
@@ -326,7 +353,11 @@ function splitAtStarts(piece: string): string[] {
     const starts =
       i > 0 &&
       !NO_SPLIT_AFTER.has(prev) &&
-      (w === 'whether' || (w === 'how' && ['long', 'many', 'much'].includes(next)) || (w === 'did' && next === 'i') || (w === 'my' && endsAmount(prev)));
+      (w === 'whether' ||
+        (w === 'how' && ['long', 'many', 'much'].includes(next)) ||
+        (w === 'did' && next === 'i') ||
+        (w === 'my' && endsAmount(prev)) ||
+        (endsQualifier(ws, i) && !CONTINUES.has(w)));
     if (starts) out.push([]);
     out[out.length - 1].push(w);
   });
@@ -341,6 +372,9 @@ function phrasesOf(said: string): { phrases: string[]; lists: { title: string; c
     .replace(/[’‘]/g, "'")
     .replace(/[“”"]/g, '')
     .replace(/\s+/g, ' ')
+    // "out of 5 stars", "1-5": the same scales said another way.
+    .replace(/\b(out of \S+) (?:stars?|points?)\b/g, '$1')
+    .replace(/(?<![\w.-])(\d+)\s*[-–]\s*(\d+)(?![\w.-])/g, 'from $1 to $2')
     .replace(CHOICE_LIST, (_all, a, b, c, d, list: string) => {
       const labels = [...new Set(list.split(/,?\s+(?:or\s+)?|,\s*/).map((s) => s.trim()).filter((s) => s && s !== 'or'))];
       const used = new Set<string>();
@@ -355,7 +389,14 @@ function phrasesOf(said: string): { phrases: string[]; lists: { title: string; c
     });
   const phrases = text
     .split(/[,.;!?]+|\s(?:and|also|plus|then|as well as|with|including)\s/)
-    .flatMap((piece) => splitAtStarts(piece.trim()));
+    .flatMap((piece) => splitAtStarts(piece.trim()))
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .reduce<string[]>((out, p) => {
+      if (out.length && qualifierOnly(p)) out[out.length - 1] += ` ${p}`;
+      else out.push(p);
+      return out;
+    }, []);
   return { phrases, lists };
 }
 

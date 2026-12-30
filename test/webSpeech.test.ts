@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { webSpeechRecognizer } from '../src';
+import { joinPhrases, webSpeechRecognizer } from '../src';
 
 /** A stand-in for the browser's SpeechRecognition; the last one made is `rec`. */
 class FakeRecognition {
@@ -51,6 +51,21 @@ describe('webSpeechRecognizer', () => {
       ['mood', false],
       ['mood four', true],
     ]);
+  });
+
+  it('puts the pause mark between phrases said with a pause', () => {
+    g.SpeechRecognition = FakeRecognition;
+    const heard: string[] = [];
+    const session = webSpeechRecognizer()!.start({ continuous: true, pauseMark: ', ', onText: (t) => heard.push(t), onError() {}, onEnd() {} });
+    FakeRecognition.last.results(['grind size', true], [' dose.', true], [' yield', false]);
+    session.stop();
+    expect(heard.at(-1)).toBe('grind size, dose. yield');
+  });
+
+  it('joins phrases with a mark unless the first ends in punctuation', () => {
+    expect(joinPhrases('grind size', ' dose', ', ')).toBe('grind size, dose');
+    expect(joinPhrases('grind size.', 'dose', ', ')).toBe('grind size. dose');
+    expect(joinPhrases('', 'dose', ', ')).toBe('dose');
   });
 
   it('keeps listening through pauses when continuous, and delivers everything once stopped', () => {
