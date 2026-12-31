@@ -1,5 +1,11 @@
 # @modelform/react-native
 
+## 0.35.1
+
+### Patch Changes
+
+- 65e5a3b: Changing a field to pick any or pick one now reads back as "Meal: pick any" / "Meal: pick one", not "multi true" / "no multi".
+
 ## 0.35.0
 
 ### Minor Changes
