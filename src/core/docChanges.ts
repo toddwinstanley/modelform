@@ -88,7 +88,7 @@ function place(panels: Panel[], index: number, where: Place, find: (panels: Pane
   return { panels: movePanel(panels, index, next ?? null), said: `after ${name}` };
 }
 
-/** What changed in a field's options, in words: "max 5 → 10", "unit kg → lb", "4 choices (was 3)". */
+/** What changed in a field's options, in words: "max 5 → 10", "unit kg → lb", "4 choices (was 3)", "pick any". */
 function optionWords(before: Record<string, unknown>, after: Record<string, unknown>): string[] {
   const out: string[] = [];
   for (const key of Object.keys(after)) {
@@ -96,7 +96,8 @@ function optionWords(before: Record<string, unknown>, after: Record<string, unkn
     if (key === 'choices' && Array.isArray(after[key])) {
       const labels = (after[key] as { label?: string; value?: unknown }[]).map((c) => c.label ?? show(c.value));
       out.push(`choices ${labels.join(', ')}`);
-    } else if (after[key] === undefined || after[key] === null) out.push(`no ${key}`);
+    } else if (key === 'multi') out.push(after[key] === true ? 'pick any' : 'pick one');
+    else if (after[key] === undefined || after[key] === null) out.push(`no ${key}`);
     else out.push(before[key] === undefined ? `${key} ${show(after[key])}` : `${key} ${show(before[key])} → ${show(after[key])}`);
   }
   return out;
