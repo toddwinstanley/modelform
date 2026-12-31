@@ -25,6 +25,13 @@ describe('describeEdit', () => {
     expect(inputPanels(doc).map((p) => p.options.metric)).toEqual(['weight', 'mood', 'meditated', 'sleep', 'coffee', 'meal', 'water']);
   });
 
+  it('reads back pick any and pick one in words', () => {
+    const any = applyChanges(DAILY_LOG, 'form', describeEdit(DAILY_LOG, 'form', 'make meal multi-select').changes, new Set());
+    expect(changeSummary('Daily log', any.said)).toBe('Daily log: Meal: pick any.');
+    const one = applyChanges(any.doc, 'form', describeEdit(any.doc, 'form', 'make meal pick one').changes, new Set());
+    expect(changeSummary('Daily log', one.said)).toBe('Daily log: Meal: pick one.');
+  });
+
   it('gives a new field a key no form of the app records', () => {
     const { changes } = describeEdit(CHARTS.panels ? { ...DAILY_LOG, panels: [] } : DAILY_LOG, 'form', 'add weight in kilos', appFields);
     expect(changes).toEqual([{ op: 'add_field', field: { type: 'input-number', title: 'Weight', options: { metric: 'weight-2', unit: 'kg', min: 0, step: 0.1 } } }]);
